@@ -253,7 +253,26 @@ button.primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(
 }
 
 /* Chat area */
-.chat-messages { overflow-y: auto; flex: 1 1 auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+.chat-messages { position: relative; overflow-y: auto; flex: 1 1 auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+.chat-welcome {
+  flex: 1 1 auto; min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px;
+  text-align: center; padding: 24px 18px; pointer-events: none;
+}
+.chat-welcome[hidden] { display: none; }
+.chat-welcome-logo {
+  width: min(76%, 360px); max-height: 220px; object-fit: contain;
+  opacity: .88; filter: saturate(.92);
+}
+.chat-welcome-title {
+  margin: 0; font-size: .82rem; font-weight: 700;
+  letter-spacing: .5px; color: var(--text-secondary);
+}
+.chat-welcome-hint {
+  margin: 0; max-width: 390px; font-size: .74rem;
+  line-height: 1.7; color: var(--text-muted);
+}
+html[data-theme="dark"] .chat-welcome-logo { opacity: .78; }
 .msg {
   padding: 13px 15px; border: 1px solid var(--card-border);
   border-radius: var(--radius-sm); background: var(--input-bg);
@@ -369,7 +388,13 @@ button.primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(
       <h2 data-i18n="chatTitle">💬 脚本问答</h2>
       <button id="chat-clear" type="button" data-i18n="clearChat">清空记录</button>
     </div>
-    <div class="chat-messages" id="chat-messages"></div>
+    <div class="chat-messages" id="chat-messages">
+      <div class="chat-welcome" id="chat-welcome">
+        <img src="BioLOGO.png" alt="" class="chat-welcome-logo">
+        <p class="chat-welcome-title" data-i18n="siteSubtitle">Code Management with AI</p>
+        <p class="chat-welcome-hint" data-i18n="chatWelcome">输入问题后，将按代码文件定位，并说明输入文件、运行参数与输出文件。</p>
+      </div>
+    </div>
     <div class="examples">
       <div class="examples-head" data-i18n="examplesTitle">示例问题（点击填入）</div>
       <div class="example-list" id="example-list"></div>
@@ -435,6 +460,7 @@ const I18N = {
     clearChat: "清空记录",
     searchPh: "搜索文件名或路径…",
     inputPh: "输入关于脚本、分析流程或生物信息学的问题…",
+    chatWelcome: "输入问题后，将按代码文件定位，并说明输入文件、运行参数与输出文件。",
     send: "发送",
     sortLabel: "排序",
     sortSizeDesc: "大小 ↓",
@@ -484,6 +510,7 @@ const I18N = {
     clearChat: "Clear",
     searchPh: "Search file name or path…",
     inputPh: "Ask about a script, a workflow, or bioinformatics…",
+    chatWelcome: "Ask a question to locate the exact script and review its inputs, parameters, and outputs.",
     send: "Send",
     sortLabel: "Sort",
     sortSizeDesc: "Size ↓",
@@ -753,6 +780,11 @@ function renderText(text) {
     : inlineFormat(part)).join("");
 }
 
+function setChatWelcome(visible) {
+  const el = $("chat-welcome");
+  if (el) el.hidden = !visible;
+}
+
 function addMessage(role, text) {
   const box = $("chat-messages");
   const wrap = document.createElement("div");
@@ -862,6 +894,7 @@ async function sendChat() {
   input.value = "";
   busy = true;
   $("chat-send").disabled = true;
+  setChatWelcome(false);
   addMessage("user", text);
   history.push({ role: "user", content: text });
   const body = addMessage("assistant", "");
@@ -929,14 +962,14 @@ function init() {
   });
   $("chat-clear").addEventListener("click", () => {
     history = [];
-    $("chat-messages").innerHTML = "";
-    addMessage("assistant", t().welcome);
+    $("chat-messages").querySelectorAll(".msg").forEach(el => el.remove());
+    setChatWelcome(true);
     setStatus(t().statusIdle);
   });
   $("test-conn").addEventListener("click", testConnection);
   applyI18n();
   setStatus(t().statusIdle);
-  addMessage("assistant", t().welcome);
+  setChatWelcome(true);
 }
 
 init();
