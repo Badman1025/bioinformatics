@@ -1,0 +1,5 @@
+run	condition
+SRR6396823_quant	D0
+SRR6396828_quant	D0
+SRR6396824_quant	D4
+SRR6396829_quant	D4

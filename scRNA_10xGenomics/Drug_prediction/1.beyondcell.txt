@@ -1,0 +1,139 @@
+Beyondcell 是一个专门用于在单细胞 RNA 测序（scRNA-seq）和空间转录组（ST）数据中识别肿瘤细胞亚群对候选药物敏感性差异的计算工具。它通过计算 Beyondcell Score（BCS）来量化每个细胞对特定药物的响应潜力，并据此对细胞进行“治疗性聚类”（Therapeutic Clusters），从而揭示肿瘤内部对药物反应异质的细胞群体
+
+#custom GMT file: https://dsigdb.tanlab.org/DSigDBv1.0/collection.html
+https://dsigdb.tanlab.org/Downloads/D3.gmt
+
+library("beyondcell")
+library("Seurat")
+library("ggplot2")
+set.seed(1)
+
+path_to_sc <- "~/纯生信/GSE267960_RAW/st_data.rds"
+sc <- readRDS(path_to_sc)
+# DefaultAssay(sc) <- "RNA"
+DefaultAssay(sc) <- "SCT"
+
+# 选择1：使用内置的 PSc-药物扰动和 SSc-药物敏感性
+gs <- GetCollection(PSc)
+nopath <- GetCollection(PSc, include.pathways = FALSE)
+
+#选择2：自定义gmt
+# Generate geneset object with a custom GMT file. For direct comparisons:
+custom <- GenerateGenesets(x = "D3.gmt")
+custom_reversed <- GenerateGenesets(x = "D3.gmt", perform.reversal = TRUE)
+
+bc <- bcScore(sc, gs, expr.thres = 0.1)
+
+bc <- bcUMAP(bc, k.neighbors = 4, res = 0.2)
+bc <- bcUMAP(bc, pc = 10, k.neighbors = 4, res = 0.2)
+
+#PDF 1：回归前的 UMAP
+pdf("1.beyondcell_plots_before_regression.pdf", width = 8, height = 6)
+print(bcClusters(bc, UMAP = "beyondcell", idents = "nFeature_Spatial",
+                 factor.col = FALSE, pt.size = 1.5))
+dev.off()
+
+# 回归协变量并重新计算 UMAP
+bc <- bcRegressOut(bc, vars.to.regress = "nFeature_Spatial")
+bc <- bcUMAP(bc, pc = 10, k.neighbors = 20, res = 0.2)
+
+#PDF 2：回归后的 UMAP（空间特征 + 聚类）
+pdf("2.beyondcell_plots_after_regression.pdf", width = 8, height = 6)
+print(bcClusters(bc, UMAP = "beyondcell", idents = "nFeature_Spatial",
+                 factor.col = FALSE, pt.size = 1.5))
+print(bcClusters(bc, UMAP = "beyondcell", idents = "bc_clusters_res.0.2",
+                 pt.size = 1.5))
+dev.off()
+
+bc <- bcRanks(bc, idents = "sample")
+bc <- bcRanks(bc, idents = "bc_clusters_res.0.2", extended = FALSE)
+
+head(bc@ranks$sample)
+head(bc@ranks$bc_clusters_res.0.2)
+
+#PDF 3：ranks 相关可视化
+pdf("3.beyondcell_ranks_plots.pdf", width = 8, height = 6)
+print(bcClusters(bc, UMAP = "beyondcell", idents = "nFeature_Spatial",
+                 factor.col = FALSE, pt.size = 1.5))
+print(bcClusters(bc, UMAP = "beyondcell", idents = "bc_clusters_res.0.2",
+                 pt.size = 1.5))
+dev.off()
+
+write.csv(bc@ranks$sample, "1.ranks_sample.csv")
+write.csv(bc@ranks$bc_clusters_res.0.2, "2.ranks_bc_clusters.csv")
+sc <- AddMetaData(sc, 
+                  metadata = bc@meta.data$bc_clusters_res.0.2, 
+                  col.name = "bc_clusters_res.0.2")
+saveRDS(sc, "ST_beyondcell.rds")
+
+# 药物敏感性可视化 ，查看药物对应的 signature ID（示例：Bortezomib）
+# FindDrugs(bc, "BORTEZOMIB")
+drug_id <- "sig-1866"   # 请根据 FindDrugs 的实际返回值修改
+
+# ============ PDF 4：药物敏感性空间分布 (bcSignatures) ============
+pdf("4.bcSignatures_plots.pdf", width = 8, height = 6)
+print(bcSignatures(bc, UMAP = "beyondcell",
+                   signatures = list(values = drug_id),
+                   pt.size = 1.5))
+dev.off()
+
+# ============ PDF 5：BCS 分布直方图 (bcHistogram) ============
+pdf("5.bcHistogram_plots.pdf", width = 8, height = 6)
+print(bcHistogram(bc, signatures = drug_id))
+print(bcHistogram(bc, signatures = drug_id, idents = "bc_clusters_res.0.2"))
+dev.off()
+
+# ============ PDF 6：四象限图 (bc4Squares) ============
+# 针对某个治疗簇（例如 TC1），快速筛选差异敏感药物
+pdf("6.bc4Squares_plots.pdf", width = 8, height = 6)
+print(bc4Squares(bc, idents = "bc_clusters_res.0.2", cluster = "1"))
+dev.off()
+
+# ============ PDF 7：药物 BCS 与基因表达散点图 ============
+gene_name <- "AXL"   # 请替换为感兴趣的基因
+
+# 从 SCT assay 提取基因表达（若基因不在 meta.data 中）
+expr_vec <- FetchData(bc, vars = gene_name, assay = "SCT")[, 1]
+
+plot_data <- data.frame(
+  bcs        = bc@data[drug_id, ],
+  expression = expr_vec
+)
+
+p_scatter <- ggplot(plot_data, aes(x = expression, y = bcs)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", color = "red") +
+  labs(x = paste(gene_name, "expression"),
+       y = paste(drug_id, "BCS"),
+       title = paste(gene_name, "vs", drug_id)) +
+  theme_bw()
+
+pdf("7.bcs_vs_expression_scatter.pdf", width = 8, height = 6)
+print(p_scatter)
+dev.off()
+
+pdf("8.SpatialDimPlot_bc_clusters.pdf", width = 10, height = 8)
+print(
+  SpatialDimPlot(sc, group.by = "bc_clusters_res.0.2",
+                 pt.size.factor = 1.6,      # 点的大小
+                 label = TRUE,              # 在图上标簇号
+                 label.size = 4) +
+    ggplot2::theme(legend.position = "right")
+)
+dev.off()
+
+pdf("9.bcSignatures_spatial.pdf", width = 8, height = 6)
+print(bcSignatures(bc, 
+                   signatures = list(values = "sig-18868"),
+                   spatial = TRUE))   # 关键参数：画到组织切片上
+dev.off()
+
+library("patchwork")
+bortezomib_IDs <- FindDrugs(bc, "bortezomib")$IDs
+bortezomib_plots <- bcSignatures(bc,
+                                 signatures = list(values = bortezomib_IDs),
+                                 spatial = TRUE)
+
+pdf("10.bcSignatures_spatial_bortezomib.pdf", width = 15, height = 12)
+print(wrap_plots(bortezomib_plots, ncol = 3))
+dev.off()

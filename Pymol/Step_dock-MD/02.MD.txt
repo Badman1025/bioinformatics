@@ -1,0 +1,235 @@
+进入生成的目录，例如：
+cd MD_Setup/20261105_xxxxx/GPC1_estradiol
+
+第一步：生成蛋白拓扑和配体参数
+# 1. 生成蛋白拓扑
+gmx pdb2gmx -f GPC1_clean.pdb -o protein.gro -p topol.top -i posre.itp -water tip3p -ff amber99sb-ildn -ignh
+
+# 2. 生成配体参数 (从 sdf 转 mol2)
+obabel estradiol.sdf -O estradiol_clean.mol2
+acpype -i estradiol_clean.mol2 -b estradiol -n 0 -a gaff2
+
+第二步：手动编辑 topol.top
+（1）加 atomtypes：打开 estradiol.acpype/estradiol_GMX.itp，把最上面的 [ atomtypes ] 内容剪切，粘贴到 topol.top 中 #include "amber99sb-ildn.ff/forcefield.itp" 的下面。
+
+（2）加 include：在 topol.top 的 [ system ] 之前，加上：
+#include "estradiol.acpype/estradiol_GMX.itp"
+（3）加 molecules：在文件末尾的 [ molecules ] 里加上：
+estradiol           1
+
+第三步：合并坐标并跑动力学
+# 1. 合并坐标
+gmx editconf -f protein.gro -o protein_box.gro -bt cubic -d 1.0 -c
+gmx editconf -f estradiol.acpype/estradiol_GMX.gro -o lig_box.gro -bt cubic -d 1.0 -c
+python3 merge_gro.py
+
+#windows获取配体位置
+PyMOL>print cmd.centerofmass("resn UNL")
+#[42.94665650170288, 25.631178324879833, 98.48459085645638]
+######################shift_ligand.py
+import numpy as np
+
+CENTER_X = 4.295
+CENTER_Y = 2.563
+CENTER_Z = 9.848
+
+with open("complex.gro", "r") as f:
+    lines = f.readlines()
+
+total_atoms = int(lines[1])
+ligand_start = 2 + 6270
+
+x_sum, y_sum, z_sum = 0, 0, 0
+for i in range(44):
+    line = lines[ligand_start + i]
+    x_sum += float(line[20:28])
+    y_sum += float(line[28:36])
+    z_sum += float(line[36:44])
+
+current_cx = x_sum / 44
+current_cy = y_sum / 44
+current_cz = z_sum / 44
+
+dx = CENTER_X - current_cx
+dy = CENTER_Y - current_cy
+dz = CENTER_Z - current_cz
+
+print(f"配体原位置: ({current_cx:.2f}, {current_cy:.2f}, {current_cz:.2f})")
+print(f"平移向量: ({dx:.2f}, {dy:.2f}, {dz:.2f})")
+
+for i in range(44):
+    line = lines[ligand_start + i]
+    new_x = float(line[20:28]) + dx
+    new_y = float(line[28:36]) + dy
+    new_z = float(line[36:44]) + dz
+    lines[ligand_start + i] = f"{line[:20]}{new_x:8.3f}{new_y:8.3f}{new_z:8.3f}\n"
+
+with open("complex_shifted.gro", "w") as f:
+    f.writelines(lines)
+
+print("生成了 complex_shifted.gro")
+####################################################
+python shift_ligand.py
+
+# 1. 溶剂化（注意：用的是 complex_shifted.gro）
+gmx solvate -cp complex_shifted.gro -cs spc216.gro -o solv.gro -p topol.top
+
+# 2. 准备加离子
+gmx grompp -f ions.mdp -c solv.gro -p topol.top -o ions.tpr -maxwarn 10
+
+# 3. 加离子（运行后输入 15 代表选 SOL 组）
+gmx genion -s ions.tpr -o system.gro -p topol.top -pname NA -nname CL -neutral
+
+# 4. 跑能量最小化
+gmx grompp -f em.mdp -c system.gro -p topol.top -o em.tpr -maxwarn 10
+gmx mdrun -v -deffnm em
+#Steepest Descents converged to Fmax < 1000，你的整个体系就彻底准备完毕了！
+
+#分子动力学（MD）平衡和生产阶段
+第一步：NVT 平衡（等温，让体系在 300K 稳定下来）
+gmx grompp -f nvt.mdp -c em.gro -r em.gro -p topol.top -o nvt.tpr -maxwarn 10
+nohup gmx mdrun -v -deffnm nvt > nvt.out 2>&1 &
+
+第二步：NPT 平衡（等压，让体系的密度和压力稳定）
+gmx grompp -f npt.mdp -c nvt.gro -r nvt.gro -p topol.top -o npt.tpr -maxwarn 10
+nohup gmx mdrun -v -deffnm npt > npt.out 2>&1 &
+
+第三步：生产动力学（正式产出数据）
+gmx grompp -f md.mdp -c npt.gro -p topol.top -o md.tpr -maxwarn 10
+nohup gmx mdrun -v -deffnm md > md.out 2>&1 &
+
+
+# 1. 建索引
+gmx make_ndx -f md.tpr -o index.ndx
+# 输入: 1 | 13 (如果13是配体) 回车，然后输入 q 退出
+
+# 2. 提数据
+printf "4\n4\n" | gmx rms -s md.tpr -f md.xtc -n index.ndx -tu ns -o rmsd_backbone.xvg
+printf "13\n13\n" | gmx rms -s md.tpr -f md.xtc -n index.ndx -tu ns -o rmsd_ligand.xvg
+printf "1\n" | gmx rmsf -s md.tpr -f md.xtc -n index.ndx -res -o rmsf.xvg
+printf "1\n" | gmx gyrate -s md.tpr -f md.xtc -n index.ndx -o gyrate.xvg
+printf "1\n13\n" | gmx distance -s md.tpr -f md.xtc -n index.ndx -select 'com of group 1 plus com of group 13' -oav dist.xvg
+
+# 3. 提三维结构
+echo "0" | gmx trjconv -s md.tpr -f md.xtc -o final_frame.pdb -dump 10000
+
+# 4. 归档
+mkdir result_MD
+cp rmsd_backbone.xvg rmsd_ligand.xvg rmsf.xvg dist.xvg gyrate.xvg final_frame.pdb result_MD
+
+
+###############################出图：python plot_md.py
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+
+# 设置画图风格
+plt.rcParams['font.family'] = 'sans-serif'
+plt.rcParams['font.sans-serif'] = ['Arial']
+plt.rcParams['axes.linewidth'] = 1.5
+
+# 1. 画 RMSD 图 (蛋白与配体)
+def plot_rmsd():
+    # 注意：这里加了 -1 修正，因为有时候 GROMACS 输出的时间列单位是 ps
+    p_data = np.loadtxt("rmsd_backbone.xvg", comments=['#', '@'])
+    l_data = np.loadtxt("rmsd_ligand.xvg", comments=['#', '@'])
+    
+    plt.figure(figsize=(6, 4))
+    # 将 ps 转换为 ns (除以 1000)
+    plt.plot(p_data[:, 0] / 1000, p_data[:, 1], label='Protein Backbone', color='blue', linewidth=1.5)
+    plt.plot(l_data[:, 0] / 1000, l_data[:, 1], label='Ligand (Estradiol)', color='green', linewidth=1.5)
+    plt.xlabel('Time (ns)', fontsize=12)
+    plt.ylabel('RMSD (nm)', fontsize=12)
+    plt.legend(frameon=False)
+    plt.tight_layout()
+    plt.savefig('RMSD_plot.png', dpi=300)
+    plt.close()
+    print("RMSD_plot.png 生成完毕！")
+
+# 2. 画 RMSF 图
+def plot_rmsf():
+    data = np.loadtxt("rmsf.xvg", comments=['#', '@'])
+    plt.figure(figsize=(8, 4))
+    plt.plot(data[:, 0], data[:, 1], color='red', linewidth=1.2)
+    plt.xlabel('Residue Number', fontsize=12)
+    plt.ylabel('RMSF (nm)', fontsize=12)
+    plt.tight_layout()
+    plt.savefig('RMSF_plot.png', dpi=300)
+    plt.close()
+    print("RMSF_plot.png 生成完毕！")
+
+# 3. 画 Rg (回转半径) 图
+def plot_gyrate():
+    data = np.loadtxt("gyrate.xvg", comments=['#', '@'])
+    plt.figure(figsize=(6, 4))
+    plt.plot(data[:, 0] / 1000, data[:, 1], color='purple', linewidth=1.5)
+    plt.xlabel('Time (ns)', fontsize=12)
+    plt.ylabel('Radius of Gyration (nm)', fontsize=12)
+    plt.tight_layout()
+    plt.savefig('Gyrate_plot.png', dpi=300)
+    plt.close()
+    print("Gyrate_plot.png 生成完毕！")
+
+# 4. 画 质心距离 (Distance) 图
+def plot_dist():
+    data = np.loadtxt("dist.xvg", comments=['#', '@'])
+    plt.figure(figsize=(6, 4))
+    plt.plot(data[:, 0] / 1000, data[:, 1], color='orange', linewidth=1.5)
+    plt.xlabel('Time (ns)', fontsize=12)
+    plt.ylabel('COM Distance (nm)', fontsize=12)
+    plt.tight_layout()
+    plt.savefig('Distance_plot.png', dpi=300)
+    plt.close()
+    print("Distance_plot.png 生成完毕！")
+
+# 5. 画 氢键数量 (Hydrogen Bonds) 图 (如果有这个文件)
+def plot_hbond():
+    if not os.path.exists("hbnum.xvg"):
+        print("未找到 hbnum.xvg，跳过氢键画图。")
+        return
+    data = np.loadtxt("hbnum.xvg", comments=['#', '@'])
+    plt.figure(figsize=(6, 4))
+    # 氢键数量是一条阶梯状/波动的折线
+    plt.plot(data[:, 0] / 1000, data[:, 1], color='teal', linewidth=1.0)
+    # 画一条平均值的虚线
+    plt.axhline(np.mean(data[:, 1]), color='red', linestyle='--', label=f'Average: {np.mean(data[:, 1]):.2f}')
+    plt.xlabel('Time (ns)', fontsize=12)
+    plt.ylabel('Number of H-bonds', fontsize=12)
+    plt.legend(frameon=False)
+    plt.tight_layout()
+    plt.savefig('Hbond_plot.png', dpi=300)
+    plt.close()
+    print("Hbond_plot.png 生成完毕！")
+
+# 执行画图
+plot_rmsd()
+plot_rmsf()
+plot_gyrate()
+plot_dist()
+plot_hbond()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

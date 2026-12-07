@@ -1,0 +1,500 @@
+#!/bin/bash
+set -euo pipefail
+
+########## 需要修改的地方 ##########
+WORKDIR=~/WES
+THREADS=8
+PAIR_FILE=${WORKDIR}/tumor_normal_pairs.txt
+SRR_LIST=${WORKDIR}/SRR_Acc_List.txt
+BCF=${WORKDIR}/tools/bcftools-1.19/bcftools
+VEP_CACHE=${WORKDIR}/0.ref/vep_cache
+JAVA_MEM=16g
+####################################
+
+cd ${WORKDIR}
+
+cat > ${PAIR_FILE} <<'EOF'
+SRR24267020 SRR24267006
+SRR24267024 SRR24267007
+EOF
+
+cat > ${SRR_LIST} <<'EOF'
+SRR24267006
+SRR24267007
+SRR24267020
+SRR24267024
+EOF
+
+mkdir -p 0.rawdata 0.ref 1.QC/fast_QC 1.QC/multi_QC 2.clean_QC 3.align 4.bqsr 5.mutect2 6.somatic_pass 7.normalized 8.vep 9.maf 10.cnv 11.functional_mutations 12.driver_genes 13.purity/amber 13.purity/cobalt 14.msi 15.result_pic 16.germline 17.sv 18.hpv 19.hs_metrics tools
+mkdir -p 0.ref/amber
+
+########## Step 0: 参考与资源 ##########
+cd 0.ref
+wget -c https://storage.googleapis.com/gcp-public-data--broad-references/hg38/v0/Homo_sapiens_assembly38.fasta
+wget -c https://storage.googleapis.com/gcp-public-data--broad-references/hg38/v0/Homo_sapiens_assembly38.fasta.fai
+wget -c https://storage.googleapis.com/gcp-public-data--broad-references/hg38/v0/Homo_sapiens_assembly38.dict
+wget -c https://storage.googleapis.com/gatk-best-practices/somatic-hg38/af-only-gnomad.hg38.vcf.gz
+wget -c https://storage.googleapis.com/gatk-best-practices/somatic-hg38/af-only-gnomad.hg38.vcf.gz.tbi
+wget -c https://storage.googleapis.com/gatk-best-practices/somatic-hg38/1000g_pon.hg38.vcf.gz
+wget -c https://storage.googleapis.com/gatk-best-practices/somatic-hg38/1000g_pon.hg38.vcf.gz.tbi
+wget -c https://biobank.ndph.ox.ac.uk/ukb/auxdata/xgen_plus_spikein.GRCh38.bed
+wget -c https://www.bcgsc.ca/downloads/morinlab/hmftools-references/cobalt/GC_profile.1000bp.38.cnp
+wget -c https://storage.googleapis.com/hmf-public/HMFtools-Resources/pipeline/oncoanalyser/2.0/38/hmf_pipeline_resources.38_v2.0.0--3.tar.gz
+tar -xzf hmf_pipeline_resources.38_v2.0.0--3.tar.gz
+
+wget -b -c ftp://gsapubftp-anonymous@ftp.broadinstitute.org/bundle/hg38/1000G_phase1.snps.high_confidence.hg38.vcf.gz
+wget -b -c ftp://gsapubftp-anonymous@ftp.broadinstitute.org/bundle/hg38/dbsnp_138.hg38.vcf.gz
+wget -b -c ftp://gsapubftp-anonymous@ftp.broadinstitute.org/bundle/hg38/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz
+
+samtools faidx Homo_sapiens_assembly38.fasta
+gatk CreateSequenceDictionary -R Homo_sapiens_assembly38.fasta -O Homo_sapiens_assembly38.dict
+bwa-mem2 index -p assembly38_WES_bwa_index Homo_sapiens_assembly38.fasta
+
+tabix -p vcf dbsnp_138.hg38.vcf.gz
+tabix -p vcf Mills_and_1000G_gold_standard.indels.hg38.vcf.gz
+tabix -p vcf 1000G_phase1.snps.high_confidence.hg38.vcf.gz
+
+${BCF} view -i 'TYPE="snp" && INFO/AF>=0.05 && INFO/AF<=0.95' af-only-gnomad.hg38.vcf.gz \
+  | awk -F'\t' 'BEGIN{OFS="\t"} /^#/ {print; next} {if (length($4)==1 && length($5)==1) print}' \
+  | bgzip -c > amber/amber.38.loci.vcf.gz
+tabix -p vcf amber/amber.38.loci.vcf.gz
+
+cd ${WORKDIR}
+
+########## Step 1: QC ##########
+fastqc ./0.rawdata/*.fastq.gz --outdir ./1.QC/fast_QC
+multiqc ./1.QC/fast_QC/*.zip -o ./1.QC/multi_QC
+
+########## Step 2: fastp ##########
+cat ${SRR_LIST} | while read name; do
+    (
+    fastp \
+        -i 0.rawdata/${name}_1.fastq.gz \
+        -o 2.clean_QC/${name}_1.clean.fastq.gz \
+        -I 0.rawdata/${name}_2.fastq.gz \
+        -O 2.clean_QC/${name}_2.clean.fastq.gz \
+        --detect_adapter_for_pe \
+        -q 20 --cut_front --cut_tail --cut_window_size 5 --cut_mean_quality 20 \
+        -l 36 -c -w ${THREADS} \
+        -j 2.clean_QC/${name}.fastp.json \
+        -h 2.clean_QC/${name}.fastp.html
+    ) &
+done
+wait
+multiqc 2.clean_QC/ -o 2.clean_QC -n multiqc_report
+
+########## Step 3: BWA + MarkDuplicates + HS Metrics ##########
+REF="0.ref/assembly38_WES_bwa_index"
+cat ${SRR_LIST} | while read name; do
+    (
+    bwa-mem2 mem -t ${THREADS} \
+        -R "@RG\tID:${name}\tSM:${name}\tLB:lib1\tPL:ILLUMINA" \
+        "$REF" \
+        "2.clean_QC/${name}_1.clean.fastq.gz" \
+        "2.clean_QC/${name}_2.clean.fastq.gz" | \
+    samtools sort -@ ${THREADS} -m 2G -o "3.align/${name}.sorted.bam" -
+
+    gatk MarkDuplicates \
+        -I "3.align/${name}.sorted.bam" \
+        -O "3.align/${name}.markdup.bam" \
+        -M "3.align/${name}.markdup_metrics.txt" \
+        --REMOVE_DUPLICATES false
+
+    samtools index "3.align/${name}.markdup.bam"
+
+    gatk CollectHsMetrics \
+        -I "3.align/${name}.markdup.bam" \
+        -O "19.hs_metrics/${name}.hs_metrics.txt" \
+        -R "0.ref/Homo_sapiens_assembly38.fasta" \
+        --BAIT_INTERVALS "0.ref/xgen_plus_spikein.GRCh38.interval_list" \
+        --TARGET_INTERVALS "0.ref/xgen_plus_spikein.GRCh38.interval_list"
+
+    rm "3.align/${name}.sorted.bam"
+    ) &
+    [ $(jobs -r | wc -l) -ge 2 ] && wait
+done
+wait
+
+########## Step 4: BQSR ##########
+REF="0.ref/Homo_sapiens_assembly38.fasta"
+DBSNP="0.ref/dbsnp_138.hg38.vcf.gz"
+MILLS="0.ref/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz"
+KG="0.ref/1000G_phase1.snps.high_confidence.hg38.vcf.gz"
+BED="0.ref/xgen_plus_spikein.GRCh38.bed"
+
+cat ${SRR_LIST} | while read name; do
+    (
+    gatk BaseRecalibrator \
+        -R "$REF" \
+        -I "3.align/${name}.markdup.bam" \
+        --known-sites "$DBSNP" \
+        --known-sites "$MILLS" \
+        --known-sites "$KG" \
+        -O "4.bqsr/${name}.recal.table" \
+        -L "$BED"
+
+    gatk ApplyBQSR \
+        -R "$REF" \
+        -I "3.align/${name}.markdup.bam" \
+        --bqsr-recal-file "4.bqsr/${name}.recal.table" \
+        -O "4.bqsr/${name}.recal.bam" \
+        -L "$BED"
+
+    samtools index "4.bqsr/${name}.recal.bam"
+    ) &
+    [ $(jobs -r | wc -l) -ge 2 ] && wait
+done
+wait
+
+########## Step 5: Mutect2 ##########
+GERMLINE="0.ref/af-only-gnomad.hg38.vcf.gz"
+PON="0.ref/1000g_pon.hg38.vcf.gz"
+
+cat ${PAIR_FILE} | while read tumor normal; do
+    (
+    gatk Mutect2 \
+        -R "$REF" \
+        -I "4.bqsr/${tumor}.recal.bam" \
+        -I "4.bqsr/${normal}.recal.bam" \
+        -normal "$normal" \
+        --germline-resource "$GERMLINE" \
+        --panel-of-normals "$PON" \
+        -L "$BED" \
+        -O "5.mutect2/${tumor}_vs_${normal}.vcf.gz" \
+        --f1r2-tar-gz "5.mutect2/${tumor}_vs_${normal}.f1r2.tar.gz"
+
+    gatk LearnReadOrientationModel \
+        -I "5.mutect2/${tumor}_vs_${normal}.f1r2.tar.gz" \
+        -O "5.mutect2/${tumor}_vs_${normal}.read-orientation-model.tar.gz"
+
+    gatk GetPileupSummaries \
+        -I "4.bqsr/${tumor}.recal.bam" \
+        -V "$GERMLINE" \
+        -L "$BED" \
+        -O "5.mutect2/${tumor}.pileups.table"
+
+    gatk GetPileupSummaries \
+        -I "4.bqsr/${normal}.recal.bam" \
+        -V "$GERMLINE" \
+        -L "$BED" \
+        -O "5.mutect2/${normal}.pileups.table"
+
+    gatk CalculateContamination \
+        -I "5.mutect2/${tumor}.pileups.table" \
+        -matched "5.mutect2/${normal}.pileups.table" \
+        -O "5.mutect2/${tumor}.contamination.table" \
+        --tumor-segmentation "5.mutect2/${tumor}.segments.table"
+
+    gatk FilterMutectCalls \
+        -R "$REF" \
+        -V "5.mutect2/${tumor}_vs_${normal}.vcf.gz" \
+        --contamination-table "5.mutect2/${tumor}.contamination.table" \
+        --tumor-segmentation "5.mutect2/${tumor}.segments.table" \
+        --ob-priors "5.mutect2/${tumor}_vs_${normal}.read-orientation-model.tar.gz" \
+        -O "5.mutect2/${tumor}_vs_${normal}.filtered.vcf.gz"
+
+    rm "5.mutect2/${tumor}_vs_${normal}.f1r2.tar.gz"
+    ) &
+    [ $(jobs -r | wc -l) -ge 2 ] && wait
+done
+wait
+
+########## Step 6: PASS ##########
+cat ${PAIR_FILE} | while read tumor normal; do
+    ${BCF} view -f PASS \
+        "5.mutect2/${tumor}_vs_${normal}.filtered.vcf.gz" \
+        -Oz -o "6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz"
+    ${BCF} index "6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz"
+done
+
+########## Step 7: Normalize ##########
+cat ${PAIR_FILE} | while read tumor normal; do
+    ${BCF} norm -m -any \
+        -f 0.ref/Homo_sapiens_assembly38.fasta \
+        "6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz" \
+        -Oz -o "7.normalized/${tumor}_vs_${normal}.norm.vcf.gz"
+    ${BCF} index "7.normalized/${tumor}_vs_${normal}.norm.vcf.gz"
+done
+
+########## Step 8: VEP ##########
+cat ${PAIR_FILE} | while read tumor normal; do
+    vep \
+        -i "7.normalized/${tumor}_vs_${normal}.norm.vcf.gz" \
+        -o "8.vep/${tumor}_vs_${normal}.vep.vcf.gz" \
+        --vcf --compress_output bgzip \
+        --fork ${THREADS} \
+        --species homo_sapiens \
+        --assembly GRCh38 \
+        --cache --dir_cache "$VEP_CACHE" \
+        --fasta "$REF" \
+        --symbol --biotype --canonical \
+        --af --af_1kg --af_gnomad \
+        --sift b --polyphen b \
+        --pick
+done
+
+########## Step 9: VCF -> MAF ##########
+cat ${PAIR_FILE} | while read tumor normal; do
+    gunzip -c "8.vep/${tumor}_vs_${normal}.vep.vcf.gz" > tmp.vcf
+    vcf2maf.pl \
+        --input-vcf tmp.vcf \
+        --output-maf "9.maf/${tumor}_vs_${normal}.maf" \
+        --tumor-id "$tumor" \
+        --normal-id "$normal" \
+        --ref-fasta "$REF" \
+        --vep-path $(dirname $(which vep)) \
+        --vep-data "$VEP_CACHE" \
+        --ncbi-build GRCh38 \
+        --inhibit-vep
+    rm tmp.vcf
+done
+
+awk 'FNR==1 && NR!=1 {next} {print}' 9.maf/*.maf > 9.maf/all_samples.maf
+
+########## Step 10: CNVkit ##########
+tumors=$(cat ${PAIR_FILE} | awk '{print "4.bqsr/"$1".recal.bam"}' | tr '\n' ' ')
+normals=$(cat ${PAIR_FILE} | awk '{print "4.bqsr/"$2".recal.bam"}' | tr '\n' ' ')
+
+cnvkit.py batch \
+    $tumors \
+    --normal $normals \
+    --targets "$BED" \
+    --fasta "$REF" \
+    --output-reference 10.cnv/reference.cnn \
+    --output-dir 10.cnv/ \
+    -p ${THREADS}
+
+for cns in 10.cnv/*.cns; do
+    base=$(basename "$cns" .cns)
+    cnvkit.py call "$cns" -y -m threshold -o "10.cnv/${base}.call.cns"
+done
+
+########## Step 11: Functional + TMB（按捕获区+纯度校正）##########
+cat ${PAIR_FILE} | while read tumor normal; do
+    ${BCF} view -i 'INFO/CSQ~"missense_variant|nonsense_variant|frameshift_variant|splice_acceptor|splice_donor"' \
+        "8.vep/${tumor}_vs_${normal}.vep.vcf.gz" \
+        -Oz -o "11.functional_mutations/${tumor}_vs_${normal}.functional.vcf.gz"
+    ${BCF} index "11.functional_mutations/${tumor}_vs_${normal}.functional.vcf.gz"
+done
+
+CAPTURE_SIZE=$(awk 'BEGIN{s=0} {s+=$3-$2} END{print s/1000000}' "$BED")
+
+Rscript - <<EOF
+library(data.table)
+capture_size <- ${CAPTURE_SIZE}
+tmb_data <- data.frame()
+for(vcf in list.files("11.functional_mutations/", pattern="*.vcf.gz$", full.names=TRUE)) {
+    sample <- gsub("_vs_.*$", "", basename(vcf))
+    n_muts <- as.numeric(system(sprintf("bcftools view -H %s | wc -l", vcf), intern=TRUE))
+    purity_file <- sprintf("5.mutect2/%s.contamination.table", sample)
+    purity <- 1.0
+    if (file.exists(purity_file)) {
+        purity <- 1 - as.numeric(read.table(purity_file, header=TRUE, sep="\t")$contamination[1])
+    }
+    tmb <- round(n_muts / (capture_size * purity), 2)
+    tmb_data <- rbind(tmb_data, data.frame(
+        Sample = sample,
+        Functional_Mutations = n_muts,
+        Purity_Corrected_TMB = tmb,
+        TMB_Group = ifelse(tmb > 10, "High", ifelse(tmb > 5, "Intermediate", "Low"))
+    ))
+}
+write.csv(tmb_data, "11.functional_mutations/12.tmb_results.csv", row.names=FALSE)
+EOF
+
+########## Step 12: Driver genes + 共现/互斥 + PDF ##########
+mkdir -p 12.driver_genes
+Rscript - <<'EOF'
+library(maftools)
+maf <- read.maf("9.maf/all_samples.maf")
+maf_nonsyn <- subsetMaf(maf,
+    query = "Variant_Classification %in% c('Missense_Mutation', 'Nonsense_Mutation',
+                                           'Frame_Shift_Del', 'Frame_Shift_Ins',
+                                           'Splice_Site', 'In_Frame_Del', 'In_Frame_Ins')")
+genes <- getGeneSummary(maf_nonsyn)
+top_genes <- head(genes[order(genes$MutatedSamples, decreasing=TRUE),], 20)
+write.csv(top_genes, "12.driver_genes/top_mutated_genes.csv", row.names=FALSE)
+
+pdf("15.result_pic/02.Mutational_oncoplot_plot.pdf", width=12, height=10)
+oncoplot(maf_nonsyn, top=20)
+dev.off()
+
+pdf("15.result_pic/03.Somatic_Interactions_plot.pdf", width=10, height=10)
+somaticInteractions(maf = maf_nonsyn, top = 20, pvalue = c(0.05, 0.01))
+dev.off()
+EOF
+
+########## Step 13: Purity (AMBER + COBALT + PURPLE) ##########
+GC_PROFILE="0.ref/GC_profile.1000bp.38.cnp"
+AMBER_LOCI="0.ref/amber/amber.38.loci.vcf.gz"
+
+cat ${PAIR_FILE} | while read tumor normal; do
+    cobalt \
+        -Xmx${JAVA_MEM} \
+        -ref_genome_version 38 \
+        -ref_genome "$REF" \
+        -gc_profile "$GC_PROFILE" \
+        -reference "$normal" \
+        -reference_bam "4.bqsr/${normal}.recal.bam" \
+        -tumor "$tumor" \
+        -tumor_bam "4.bqsr/${tumor}.recal.bam" \
+        -output_dir "13.purity/cobalt" \
+        -threads ${THREADS}
+
+    amber \
+        -Xmx${JAVA_MEM} \
+        -ref_genome_version 38 \
+        -ref_genome "$REF" \
+        -loci "$AMBER_LOCI" \
+        -reference "$normal" \
+        -reference_bam "4.bqsr/${normal}.recal.bam" \
+        -tumor "$tumor" \
+        -tumor_bam "4.bqsr/${tumor}.recal.bam" \
+        -output_dir "13.purity/amber" \
+        -threads ${THREADS}
+done
+
+########## Step 14: MSI ##########
+MSI_SITES="0.ref/msi_sites"
+if [ ! -f "${MSI_SITES}" ]; then
+    msisensor-pro scan -d "$REF" -o "$MSI_SITES"
+fi
+
+cat ${PAIR_FILE} | while read tumor normal; do
+    msisensor-pro msi \
+        -d "$MSI_SITES" \
+        -n "4.bqsr/${normal}.recal.bam" \
+        -t "4.bqsr/${tumor}.recal.bam" \
+        -o "14.msi/${tumor}" \
+        -b "$BED"
+done
+
+echo -e "Sample\tMSI_Score\tStatus" > 14.msi/msi_summary.tsv
+for f in 14.msi/*.msi; do
+    [ -f "$f" ] || continue
+    sample=$(basename "$f" .msi)
+    score=$(grep -i "msi score" "$f" | grep -oE '[0-9]+\.?[0-9]*' | head -1)
+    [ -z "${score}" ] && score="NA"
+    status=$(grep -i "msi status" "$f" | awk '{print $NF}')
+    [ -z "${status}" ] && status="NA"
+    echo -e "${sample}\t${score}\t${status}" >> 14.msi/msi_summary.tsv
+done
+
+########## Step 15: Signature + PDF ##########
+Rscript - <<'EOF'
+library(maftools)
+library(deconstructSigs)
+library(BSgenome.Hsapiens.UCSC.hg38)
+maf <- read.maf("9.maf/all_samples.maf")
+sigs.input <- mut.to.sigs.input(
+    mut.ref = maf@data,
+    sample.id = "Tumor_Sample_Barcode",
+    chr = "Chromosome",
+    pos = "Start_Position",
+    ref = "Reference_Allele",
+    alt = "Tumor_Seq_Allele2",
+    bsg = BSgenome.Hsapiens.UCSC.hg38
+)
+sigs.input.df <- as.data.frame(sigs.input)
+sigs <- whichSignatures(
+    tumor.ref = sigs.input.df,
+    signatures.ref = signatures.cosmic,
+    sample.id = rownames(sigs.input.df)[1],
+    contexts.needed = TRUE
+)
+pdf("15.result_pic/01.Mutational_Signature_plot.pdf", width=10, height=6)
+plotSignatures(sigs)
+dev.off()
+EOF
+
+########## Step 16: Germline（HaplotypeCaller on normal）##########
+cat ${PAIR_FILE} | awk '{print $2}' | sort -u | while read normal; do
+    gatk HaplotypeCaller \
+        -R "$REF" \
+        -I "4.bqsr/${normal}.recal.bam" \
+        -O "16.germline/${normal}.g.vcf.gz" \
+        -ERC GVCF \
+        -L "$BED" \
+        --interval-padding 100
+done
+
+########## Step 17: SV（Manta somatic）##########
+cat ${PAIR_FILE} | while read tumor normal; do
+    configManta.py \
+        --tumorBam "4.bqsr/${tumor}.recal.bam" \
+        --normalBam "4.bqsr/${normal}.recal.bam" \
+        --referenceFasta "$REF" \
+        --exome \
+        --runDir "17.sv/${tumor}_vs_${normal}_manta"
+
+    "17.sv/${tumor}_vs_${normal}_manta/runWorkflow.py" -j ${THREADS}
+done
+
+########## Step 18: HPV 检测（基于 read 映射）##########
+mkdir -p 18.hpv
+HPV_REF="0.ref/HPV16_18.fasta"
+wget -c -O "$HPV_REF" "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/863/765/GCF_000863765.1_ViralProj15427/GCF_000863765.1_ViralProj15427_genomic.fna" || true
+
+cat ${PAIR_FILE} | while read tumor normal; do
+    (
+    bwa-mem2 mem -t ${THREADS} "$HPV_REF" \
+        "4.bqsr/${tumor}.recal.bam" 2>/dev/null | \
+        samtools view -bS - | \
+        samtools sort -@ ${THREADS} -o "18.hpv/${tumor}.hpv.bam" -
+
+    samtools index "18.hpv/${tumor}.hpv.bam"
+    samtools idxstats "18.hpv/${tumor}.hpv.bam" > "18.hpv/${tumor}.hpv.idxstats"
+    ) &
+done
+wait
+
+cat ${PAIR_FILE} | while read tumor normal; do
+    total_reads=$(samtools idxstats "4.bqsr/${tumor}.recal.bam" | awk '{s+=$3+$4} END{print s}')
+    hpv_reads=$(samtools idxstats "18.hpv/${tumor}.hpv.bam" | awk '{s+=$3} END{print s}')
+    rpm=$(echo "scale=4; $hpv_reads * 1000000 / $total_reads" | bc)
+    echo -e "${tumor}\t${hpv_reads}\t${rpm}" >> 18.hpv/hpv_summary.tsv
+done
+
+########## Step 19: CollectHsMetrics 汇总图 ##########
+Rscript - <<'EOF'
+library(ggplot2)
+files <- list.files("19.hs_metrics/", pattern="*.hs_metrics.txt$", full.names=TRUE)
+hs_data <- data.frame()
+for(f in files) {
+    sample <- gsub(".hs_metrics.txt$", "", basename(f))
+    lines <- readLines(f)
+    mean_cov <- as.numeric(gsub(".*\t", "", grep("^MEAN_TARGET_COVERAGE", lines, value=TRUE)))
+    pct_30x <- as.numeric(gsub(".*\t", "", grep("^PCT_TARGET_BASES_30X", lines, value=TRUE)))
+    hs_data <- rbind(hs_data, data.frame(Sample=sample, Mean_Coverage=mean_cov, Pct_30X=pct_30x*100))
+}
+pdf("15.result_pic/04.WES_Capture_Metrics.pdf", width=8, height=5)
+ggplot(hs_data, aes(x=Sample, y=Mean_Coverage, fill=Sample)) +
+    geom_bar(stat="identity") + theme_minimal() +
+    labs(title="Mean Target Coverage", y="Coverage (X)") +
+    theme(axis.text.x=element_text(angle=45, hjust=1))
+dev.off()
+EOF
+
+########## Step 20: TMB 柱状图 PDF ##########
+Rscript - <<'EOF'
+library(ggplot2)
+tmb <- read.csv("11.functional_mutations/12.tmb_results.csv")
+pdf("15.result_pic/05.TMB_barplot.pdf", width=8, height=5)
+ggplot(tmb, aes(x=Sample, y=Purity_Corrected_TMB, fill=TMB_Group)) +
+    geom_bar(stat="identity") + theme_minimal() +
+    labs(title="Purity-Corrected TMB", y="Mutations/Mb") +
+    theme(axis.text.x=element_text(angle=45, hjust=1))
+dev.off()
+EOF
+
+########## Step 21: MSI 图 PDF ##########
+Rscript - <<'EOF'
+library(ggplot2)
+msi <- read.table("14.msi/msi_summary.tsv", header=TRUE, sep="\t")
+pdf("15.result_pic/06.MSI_Score.pdf", width=8, height=5)
+ggplot(msi, aes(x=Sample, y=MSI_Score, fill=Status)) +
+    geom_bar(stat="identity") + theme_minimal() +
+    labs(title="MSI Score", y="MSI Score") +
+    theme(axis.text.x=element_text(angle=45, hjust=1))
+dev.off()
+EOF

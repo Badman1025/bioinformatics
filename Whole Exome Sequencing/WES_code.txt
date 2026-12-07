@@ -1,0 +1,536 @@
+PRJNA960652（头颈部鳞状细胞癌）
+SRR24267020 49T  tumor
+SRR24267006 49N normal
+SRR24267024 46T tumor
+SRR24267007 46N normal
+
+全外显子测序数据分析流程
+全外显子测序（Whole Exome Sequencing，WES）是一种高通量测序技术，用于对生物体的所有外显子区域进行测序。通过全外显子测序，可以有效地检测基因组中与疾病相关的变异，如突变、缺失、插入等。全外显子测序数据分析涉及多个层面的内容，如变异检测和注释： 分析外显子测序数据的首要任务是检测样本中存在的基因组变异，包括单核苷酸变异（SNV）、插入缺失（Indel）等。这些变异可能与疾病相关，需要进行详细的注释，包括变异类型、位置、影响的基因、功能等信息。
+
+https://github.com/PiaoyangGuohai1/WES-analysis/blob/main/WES%E5%88%86%E6%9E%90%E5%85%A8%E6%B5%81%E7%A8%8B.md
+https://www.bohrium.com/notebooks/1795
+
+#############################
+mkdir 0.rawdata 0.ref 1.QC 2.clean_QC 3.align 4.bqsr 5.mutect2 6.somatic_pass 7.normalized 8.vep 9.maf 10.cnv tools 
+mkdir -p 0.ref/hartwig
+mkdir 1.QC/fast_QC  1.QC/multi_QC
+mkdir 5.gatk/table
+mkdir 6.Germline_Mutations/gvcf/
+mkdir 7.Mutect2/annotation 7.Mutect2/maf 
+mkdir -p 13.purity/amber 13.purity/cobalt
+
+01.data download
+nohup bash 01.datadownload.sh > download.log 2>&1 &
+nohup bash -c 'cat SRR_Acc_List.txt | xargs -P 3 -I {} fastq-dump --split-3 --gzip {}' > datasplit.log 2>&1 &
+
+Step 1：qc决定参数
+fastqc ./0.rawdata/*.fastq.gz --outdir ./1.QC/fast_QC
+multiqc ./1.QC/fast_QC/*.zip -o ./1.QC/multi_QC
+
+Step 2：去接头+质量控制；nohup bash 02.fastp_cleanQC.sh > fastp_cleanQC.log 2>&1 &
+cat SRR_Acc_List.txt | while read name; do
+    (
+    fastp \
+        -i 0.rawdata/${name}_1.fastq.gz \
+        -o 2.clean_QC/${name}_1.clean.fastq.gz \
+        -I 0.rawdata/${name}_2.fastq.gz \
+        -O 2.clean_QC/${name}_2.clean.fastq.gz \
+        --detect_adapter_for_pe \
+        -q 20 --cut_front --cut_tail --cut_window_size 5 --cut_mean_quality 20 \
+        -l 36 -c -w 10 \
+        -j 2.clean_QC/${name}.fastp.json \
+        -h 2.clean_QC/${name}.fastp.html
+    ) &
+done
+wait
+
+echo "Running MultiQC ..."
+multiqc 2.clean_QC/ -o 2.clean_QC -n multiqc_report
+echo "Done! Open fastp_out/multiqc_report.html"
+
+Step 3: BWA索引构建及比对；nohup bash 03.bwa_align.sh > bwa_align.log 2>&1 &
+#refseq
+wget -c https://storage.googleapis.com/gcp-public-data--broad-references/hg38/v0/Homo_sapiens_assembly38.fasta -P ./0.ref
+samtools faidx 0.ref/Homo_sapiens_assembly38.fasta
+gatk CreateSequenceDictionary -R 0.ref/Homo_sapiens_assembly38.fasta -O 0.ref/Homo_sapiens_assembly38.dict
+nohup bwa-mem2 index -p 0.ref/assembly38_WES_bwa_index 0.ref/Homo_sapiens_assembly38.fasta > assembly38_index.log 2>&1 &
+
+REF="0.ref/assembly38_WES_bwa_index"
+cat SRR_Acc_List.txt | while read name; do
+    (
+    bwa-mem2 mem -t 6 \
+        -R "@RG\tID:${name}\tSM:${name}\tLB:lib1\tPL:ILLUMINA" \
+        "$REF" \
+        "2.clean_QC/${name}_1.clean.fastq.gz" \
+        "2.clean_QC/${name}_2.clean.fastq.gz" | \
+    samtools sort -@ 4 -m 2G -o "3.align/${name}.sorted.bam" -
+
+    #标记重复（WES标准步骤，GATK后续需要）
+    gatk MarkDuplicates \
+        -I "3.align/${name}.sorted.bam" \
+        -O "3.align/${name}.markdup.bam" \
+        -M "3.align/${name}.markdup_metrics.txt" \
+        --REMOVE_DUPLICATES false
+
+    samtools index "3.align/${name}.markdup.bam"
+
+    rm "3.align/${name}.sorted.bam"
+    ) &
+    [ $(jobs -r | wc -l) -ge 2 ] && wait
+done
+wait
+
+选择1：种系变异（HaplotypeCaller）：单个样本BAM → HaplotypeCaller → 原始VCF → VQSR/硬过滤 → 最终VCF
+选择2：体细胞突变（Mutect2）：肿瘤BAM + 正常BAM → Mutect2 → 原始VCF（内置肿瘤vs正常等位基因频率比较） → FilterMutectCalls → 最终VCF
+# gnomAD（仅含等位基因频率，体积小）
+wget https://storage.googleapis.com/gatk-best-practices/somatic-hg38/af-only-gnomad.hg38.vcf.gz -P ./0.ref
+wget https://storage.googleapis.com/gatk-best-practices/somatic-hg38/af-only-gnomad.hg38.vcf.gz.tbi -P ./0.ref
+
+# Panel of Normals（1000G PON）
+wget https://storage.googleapis.com/gatk-best-practices/somatic-hg38/1000g_pon.hg38.vcf.gz -P ./0.ref
+wget https://storage.googleapis.com/gatk-best-practices/somatic-hg38/1000g_pon.hg38.vcf.gz.tbi -P ./0.ref
+
+#下载外显子BED，UK Biobank 官方提供的 WES 捕获探针区域坐标文件，匹配UK Biobank 的 WES 数据，
+wget -nd biobank.ndph.ox.ac.uk/ukb/ukb/auxdata/xgen_plus_spikein.GRCh38.bed -P ./0.ref
+
+# BQSR
+wget -b -c ftp://gsapubftp-anonymous@ftp.broadinstitute.org/bundle/hg38/1000G_phase1.snps.high_confidence.hg38.vcf.gz
+wget -b -c ftp://gsapubftp-anonymous@ftp.broadinstitute.org/bundle/hg38/dbsnp_138.hg38.vcf.gz
+wget -b -c ftp://gsapubftp-anonymous@ftp.broadinstitute.org/bundle/hg38/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz
+tabix -p vcf 0.ref/dbsnp_138.hg38.vcf.gz
+tabix -p vcf 0.ref/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz
+tabix -p vcf 0.ref/1000G_phase1.snps.high_confidence.hg38.vcf.gz
+
+#GC_profile肿瘤纯度与倍性
+wget -c https://www.bcgsc.ca/downloads/morinlab/hmftools-references/cobalt/GC_profile.1000bp.38.cnp -P ./0.ref
+# 下载 GRCh38 资源包，AMBER 和 COBALT 所需的位点文件位于资源包的 copy_number/ 目录下
+wget -c https://storage.googleapis.com/hmf-public/HMFtools-Resources/pipeline/oncoanalyser/2.0/38/hmf_pipeline_resources.38_v2.0.0--3.tar.gz -P 0.ref
+tar -xzvf 0.ref/hmf_pipeline_resources.38_v2.0.0--3.tar.gz -C 0.ref/
+
+Step 4:  BQSR（碱基质量校正）—GATK 官方明确指出：Mutect2 对 BQSR 不敏感，BQSR 在 somatic 流程中是可选的（optional）。
+nohup bash 04.bqsr.sh > bqsr.log 2>&1 &
+
+REF="0.ref/Homo_sapiens_assembly38.fasta"
+DBSNP="0.ref/dbsnp_138.hg38.vcf.gz"
+MILLS="0.ref/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz"
+KG="0.ref/1000G_phase1.snps.high_confidence.hg38.vcf.gz"
+BED="0.ref/xgen_plus_spikein.GRCh38.bed"
+
+cat SRR_Acc_List.txt | while read name; do
+    (
+    gatk BaseRecalibrator \
+        -R "$REF" \
+        -I "3.align/${name}.markdup.bam" \
+        --known-sites "$DBSNP" \
+        --known-sites "$MILLS" \
+        --known-sites "$KG" \
+        -O "4.bqsr/${name}.recal.table" \
+        -L "$BED"
+
+    gatk ApplyBQSR \
+        -R "$REF" \
+        -I "3.align/${name}.markdup.bam" \
+        --bqsr-recal-file "4.bqsr/${name}.recal.table" \
+        -O "4.bqsr/${name}.recal.bam" \
+        -L "$BED"
+
+    samtools index "4.bqsr/${name}.recal.bam"
+    ) &
+    [ $(jobs -r | wc -l) -ge 2 ] && wait
+done
+wait
+
+Step 5:  体细胞突变（somatic mutation）检测；nohup bash 05.somatic_mutation.sh > somatic_mutation.log 2>&1 &
+REF="0.ref/Homo_sapiens_assembly38.fasta"
+GERMLINE="0.ref/af-only-gnomad.hg38.vcf.gz"
+PON="0.ref/1000g_pon.hg38.vcf.gz"
+BED="0.ref/xgen_plus_spikein.GRCh38.bed"   # WES capture BED：优先给公司要，次之下载UK Biobank提供的外显子BED
+
+cat tumor_normal_pairs.txt | while read tumor normal; do
+    (
+    # ========== 1. Mutect2 配对 call（原始 unfiltered VCF）==========
+    gatk Mutect2 \
+        -R "$REF" \
+        -I "4.bqsr/${tumor}.recal.bam" \
+        -I "4.bqsr/${normal}.recal.bam" \
+        -normal "$normal" \
+        --germline-resource "$GERMLINE" \
+        --panel-of-normals "$PON" \
+        -L "$BED" \
+        -O "5.mutect2/${tumor}_vs_${normal}.vcf.gz" \
+        --f1r2-tar-gz "5.mutect2/${tumor}_vs_${normal}.f1r2.tar.gz"
+
+    # ========== 2. 读方向偏差模型（用于过滤 artifact）==========
+    gatk LearnReadOrientationModel \
+        -I "5.mutect2/${tumor}_vs_${normal}.f1r2.tar.gz" \
+        -O "5.mutect2/${tumor}_vs_${normal}.read-orientation-model.tar.gz"
+
+    # ========== 3. 计算污染度（tumor 和 normal 分别）==========
+    gatk GetPileupSummaries \
+        -I "4.bqsr/${tumor}.recal.bam" \
+        -V "$GERMLINE" \
+        -L "$BED" \
+        -O "5.mutect2/${tumor}.pileups.table"
+
+    gatk GetPileupSummaries \
+        -I "4.bqsr/${normal}.recal.bam" \
+        -V "$GERMLINE" \
+        -L "$BED" \
+        -O "5.mutect2/${normal}.pileups.table"
+
+    gatk CalculateContamination \
+        -I "5.mutect2/${tumor}.pileups.table" \
+        -matched "5.mutect2/${normal}.pileups.table" \
+        -O "5.mutect2/${tumor}.contamination.table" \
+        --tumor-segmentation "5.mutect2/${tumor}.segments.table"
+
+    # ========== 4. 过滤 ==========
+    gatk FilterMutectCalls \
+        -R "$REF" \
+        -V "5.mutect2/${tumor}_vs_${normal}.vcf.gz" \
+        --contamination-table "5.mutect2/${tumor}.contamination.table" \
+        --tumor-segmentation "5.mutect2/${tumor}.segments.table" \
+        --ob-priors "5.mutect2/${tumor}_vs_${normal}.read-orientation-model.tar.gz" \
+        -O "5.mutect2/${tumor}_vs_${normal}.filtered.vcf.gz"
+
+    # 清理中间大文件（可选）
+    rm "5.mutect2/${tumor}_vs_${normal}.f1r2.tar.gz"
+    ) &
+    [ $(jobs -r | wc -l) -ge 2 ] && wait
+done
+wait
+
+Step 6:  提取高质量突变（PASS 位点）；nohup bash 06.pass.vcf.sh > pass.vcf.log 2>&1 &
+
+#!/bin/bash
+BCF=~/WESequence-PRJNA960652/tools/bcftools-1.19/bcftools
+
+cat tumor_normal_pairs.txt | while read tumor normal; do
+    $BCF view -f PASS \
+        "5.mutect2/${tumor}_vs_${normal}.filtered.vcf.gz" \
+        -Oz -o "6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz"
+    
+    $BCF index "6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz"
+done
+
+Step 7：VCF 规范化（必须，避免 Indel 表示不一致）
+BCF=~/WESequence-PRJNA960652/tools/bcftools-1.19/bcftools
+cat tumor_normal_pairs.txt | while read tumor normal; do
+    $BCF norm -m -any \
+        -f 0.ref/Homo_sapiens_assembly38.fasta \
+        "6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz" \
+        -Oz -o "7.normalized/${tumor}_vs_${normal}.norm.vcf.gz"
+    
+    $BCF index "7.normalized/${tumor}_vs_${normal}.norm.vcf.gz"
+done
+
+Step 8：突变注释（VEP，最主流）
+# 下载 VEP cache（GRCh38）
+conda install -c bioconda ensembl-vep
+vep_install -a c -s homo_sapiens -y GRCh38 --CACHEDIR 0.ref/vep_cache
+
+VEP_CACHE="0.ref/vep_cache"
+VEP_FASTA="0.ref/Homo_sapiens_assembly38.fasta"
+
+cat tumor_normal_pairs.txt | while read tumor normal; do
+    vep \
+        -i "7.normalized/${tumor}_vs_${normal}.norm.vcf.gz" \
+        -o "8.vep/${tumor}_vs_${normal}.vep.vcf.gz" \
+        --vcf --compress_output bgzip \
+        --fork 4 \
+        --species homo_sapiens \
+        --assembly GRCh38 \
+        --cache --dir_cache "$VEP_CACHE" \
+        --fasta "$VEP_FASTA" \
+        --symbol --biotype --canonical \
+        --af --af_1kg --af_gnomad \
+        --sift b --polyphen b \
+        --pick
+done
+
+Step 9：VCF → MAF（多样本下游分析的标准格式）
+
+#!/bin/bash
+
+cat tumor_normal_pairs.txt | while read tumor normal; do
+    echo "处理 ${tumor}_vs_${normal}"
+    
+    gunzip -c "8.vep/${tumor}_vs_${normal}.vep.vcf.gz" > tmp.vcf
+    
+    vcf2maf.pl \
+        --input-vcf tmp.vcf \
+        --output-maf "9.maf/${tumor}_vs_${normal}.maf" \
+        --tumor-id "$tumor" \
+        --normal-id "$normal" \
+        --ref-fasta 0.ref/Homo_sapiens_assembly38.fasta \
+        --vep-path $(dirname $(which vep)) \
+        --vep-data "$VEP_CACHE" \
+        --ncbi-build GRCh38 \
+        --inhibit-vep
+    
+    rm tmp.vcf
+done
+
+head -1 9.maf/*.maf | head -1 > 9.maf/all_samples.maf
+tail -n +2 9.maf/*.maf >> 9.maf/all_samples.maf
+
+Step 10：CNV 分析（WES 必做，推荐 CNVkit）
+#!/bin/bash
+
+tumors=$(cat tumor_normal_pairs.txt | awk '{print "4.bqsr/"$1".recal.bam"}' | tr '\n' ' ')
+normals=$(cat tumor_normal_pairs.txt | awk '{print "4.bqsr/"$2".recal.bam"}' | tr '\n' ' ')
+
+cnvkit.py batch \
+    $tumors \
+    --normal $normals \
+    --targets 0.ref/xgen_plus_spikein.GRCh38.bed \
+    --fasta 0.ref/Homo_sapiens_assembly38.fasta \
+    --output-reference 10.cnv/reference.cnn \
+    --output-dir 10.cnv/ \
+    -p 8
+
+# call CNV
+for cns in 10.cnv/*.cns; do
+    base=$(basename "$cns" .cns)
+    cnvkit.py call "$cns" -y -m threshold -o "10.cnv/${base}.call.cns"
+done
+
+###############################
+#!/bin/bash
+# 11.post_analysis_corrected.sh
+
+# ============ 1. 提取功能突变（非同义突变） ============
+mkdir -p 11.functional_mutations
+
+cat tumor_normal_pairs.txt | while read tumor normal; do
+    # 从VEP注释中提取非同义突变
+    bcftools view -i 'INFO/CSQ~"missense_variant|nonsense_variant|frameshift_variant|splice_acceptor|splice_donor"' \
+        "8.vep/${tumor}_vs_${normal}.vep.vcf.gz" \
+        -Oz -o "11.functional_mutations/${tumor}_vs_${normal}.functional.vcf.gz"
+    
+    bcftools index "11.functional_mutations/${tumor}_vs_${normal}.functional.vcf.gz"
+done
+
+# ============ 2. 计算TMB ============
+Rscript - <<'EOF'
+library(data.table)
+library(ggplot2)
+
+# 计算每个样本的功能突变数量
+tmb_data <- data.frame()
+for(vcf in list.files("11.functional_mutations/", pattern="*.vcf.gz$", full.names=TRUE)) {
+    sample <- gsub("_vs_.*$", "", basename(vcf))
+    cmd <- sprintf("bcftools view -H %s | wc -l", vcf)
+    n_muts <- as.numeric(system(cmd, intern=TRUE))
+    
+    # 外显子大小 (35Mb)
+    tmb <- round(n_muts / 35, 2)
+    tmb_data <- rbind(tmb_data, data.frame(
+        Sample = sample,
+        Functional_Mutations = n_muts,
+        TMB = tmb,
+        TMB_Group = ifelse(tmb > 10, "High", ifelse(tmb > 5, "Intermediate", "Low"))
+    ))
+}
+
+write.csv(tmb_data, "11.functional_mutations/12.tmb_results.csv", row.names=FALSE)
+print(tmb_data)
+EOF
+
+# ============ 3. 驱动基因筛选（用高可信突变） ============
+# 直接从你的PASS突变中找，不需要再过滤！
+# 使用已经过滤好的MAF文件
+Rscript - <<'EOF'
+library(maftools)
+
+# 读取你的MAF（已经过Mutect2+PASS过滤）
+maf <- read.maf("9.maf/all_samples.maf")
+
+# 只保留非同义突变
+maf_nonsyn <- subsetMaf(maf, 
+    query = "Variant_Classification %in% c('Missense_Mutation', 'Nonsense_Mutation', 
+                                           'Frame_Shift_Del', 'Frame_Shift_Ins',
+                                           'Splice_Site', 'In_Frame_Del', 'In_Frame_Ins')")
+
+# 找高频突变基因
+genes <- getGeneSummary(maf_nonsyn)
+top_genes <- head(genes[order(genes$MutatedSamples, decreasing=TRUE),], 20)
+write.csv(top_genes, "12.driver_genes/top_mutated_genes.csv", row.names=FALSE)
+
+# 绘制OncoPlot
+pdf("12.driver_genes/oncoplot.pdf", width=12, height=10)
+oncoplot(maf_nonsyn, top=20)
+dev.off()
+EOF
+
+
+step13：肿瘤纯度与倍性估计（AMBER + COBALT）
+mkdir -p 0.ref/amber
+
+# 从 gnomAD 中提取 AF 在 0.05~0.95 之间的常见 SNP（这些位点适合计算 BAF）
+bcftools view \
+    -i 'TYPE="snp" && INFO/AF>=0.05 && INFO/AF<=0.95' \
+    0.ref/af-only-gnomad.hg38.vcf.gz \
+    | awk -F'\t' 'BEGIN{OFS="\t"} /^#/ {print; next} {if (length($4)==1 && length($5)==1) print}' \
+    | bgzip -c \
+    > 0.ref/amber/amber.38.loci.vcf.gz
+
+tabix -p vcf 0.ref/amber/amber.38.loci.vcf.gz  # 索引
+
+#!/bin/bash
+# 11.purity.sh —— 肿瘤纯度与倍性（COBALT + AMBER）
+
+set -e
+
+REF="0.ref/Homo_sapiens_assembly38.fasta"
+GC_PROFILE="0.ref/GC_profile.1000bp.38.cnp"
+AMBER_LOCI="0.ref/amber/amber.38.loci.vcf.gz"
+
+mkdir -p 13.purity/cobalt 13.purity/amber
+
+command -v cobalt >/dev/null 2>&1 || { echo "❌ 未安装 cobalt"; exit 1; }
+command -v amber >/dev/null 2>&1 || { echo "❌ 未安装 amber"; exit 1; }
+
+# 检查文件
+[ -f "${GC_PROFILE}" ] || { echo "❌ GC profile 不存在"; exit 1; }
+[ -f "${AMBER_LOCI}" ] || { echo "❌ AMBER loci 不存在，请先生成"; exit 1; }
+
+cat tumor_normal_pairs.txt | while read tumor normal; do
+    echo "🧪 处理配对: ${tumor} vs ${normal}"
+
+    # ========== COBALT ==========
+    cobalt \
+        -Xmx16g \
+        -ref_genome_version 38 \
+        -ref_genome "${REF}" \
+        -gc_profile "${GC_PROFILE}" \
+        -reference "${normal}" \
+        -reference_bam "4.bqsr/${normal}.recal.bam" \
+        -tumor "${tumor}" \
+        -tumor_bam "4.bqsr/${tumor}.recal.bam" \
+        -output_dir "13.purity/cobalt" \
+        -threads 8
+
+    # ========== AMBER ==========
+    amber \
+        -Xmx16g \
+        -ref_genome_version 38 \
+        -ref_genome "${REF}" \
+        -loci "${AMBER_LOCI}" \
+        -reference "${normal}" \
+        -reference_bam "4.bqsr/${normal}.recal.bam" \
+        -tumor "${tumor}" \
+        -tumor_bam "4.bqsr/${tumor}.recal.bam" \
+        -output_dir "13.purity/amber" \
+        -threads 8
+
+    echo "✅ 完成 ${tumor} 纯度/倍性分析"
+done
+
+echo "🎉 所有样本纯度/倍性分析完成"
+
+###################微卫星不稳定分析（MSIsensor-pro）
+conda install -c bioconda msisensor-pro
+
+#!/bin/bash
+# 14.msi.sh —— 微卫星不稳定分析
+
+set -e
+
+BASE="$(pwd)"
+REF="${BASE}/0.ref/Homo_sapiens_assembly38.fasta"
+BED="${BASE}/0.ref/xgen_plus_spikein.GRCh38.bed"
+MSI_SITES="${BASE}/0.ref/msi_sites" 
+
+mkdir -p 14.msi
+
+command -v msisensor-pro >/dev/null 2>&1 || { echo "❌ msisensor-pro 未安装"; exit 1; }
+
+# 扫描（如果不存在）
+if [ ! -f "${MSI_SITES}" ]; then
+    echo "🔧 扫描 MSI 位点..."
+    msisensor-pro scan \
+        -d "${REF}" \
+        -o "${BASE}/0.ref/msi_sites"
+    echo "✅ 位点扫描完成"
+fi
+
+# 确认
+[ -f "${MSI_SITES}" ] || { echo "❌ 位点文件未生成"; exit 1; }
+echo "📄 位点文件: ${MSI_SITES} ($(du -h ${MSI_SITES} | cut -f1))"
+
+# MSI 分析
+cat tumor_normal_pairs.txt | while read tumor normal; do
+    echo "🧪 MSI 分析: ${tumor} vs ${normal}"
+
+    msisensor-pro msi \
+        -d "${MSI_SITES}" \
+        -n "4.bqsr/${normal}.recal.bam" \
+        -t "4.bqsr/${tumor}.recal.bam" \
+        -o "${BASE}/14.msi/${tumor}" \
+        -b "${BED}"
+
+    echo "✅ ${tumor} MSI 分析完成"
+done
+
+# 汇总
+echo -e "Sample\tMSI_Score\tStatus" > 14.msi/msi_summary.tsv
+for f in 14.msi/*.msi; do
+    [ -f "$f" ] || continue
+    sample=$(basename "$f" .msi)
+    score=$(grep -i "msi score" "$f" | grep -oE '[0-9]+\.?[0-9]*' | head -1)
+    [ -z "${score}" ] && score="NA"
+    status=$(grep -i "msi status" "$f" | awk '{print $NF}')
+    [ -z "${status}" ] && status="NA"
+    echo -e "${sample}\t${score}\t${status}" >> 14.msi/msi_summary.tsv
+done
+
+echo "📊 MSI 汇总:"
+cat 14.msi/msi_summary.tsv
+
+
+Step 15：突变特征分析（Mutational Signature）
+mkdir 15.result_pic
+ 
+library(maftools)
+library(deconstructSigs)
+library(BSgenome.Hsapiens.UCSC.hg38)
+
+maf <- read.maf("9.maf/all_samples.maf")
+
+# 提取 96 三核苷酸频谱
+sigs.input <- mut.to.sigs.input(
+    mut.ref = maf@data,
+    sample.id = "Tumor_Sample_Barcode",
+    chr = "Chromosome",
+    pos = "Start_Position",
+    ref = "Reference_Allele",
+    alt = "Tumor_Seq_Allele2",
+    bsg = BSgenome.Hsapiens.UCSC.hg38
+)
+
+# 拟合 COSMIC signature
+# 转换为 data.frame
+sigs.input.df <- as.data.frame(sigs.input)
+
+# 运行 whichSignatures
+sigs <- whichSignatures(
+    tumor.ref = sigs.input.df,
+    signatures.ref = signatures.cosmic,
+    sample.id = rownames(sigs.input.df)[1],
+    contexts.needed = TRUE
+)
+
+pdf("15.result_pic/01.Mutational_Signature_plot.pdf", width = 10, height = 6)
+plotSignatures(sigs)
+dev.off()
+
+pdf("15.result_pic/02.Mutational_oncoplot_plot.pdf", width = 10, height = 6)
+oncoplot(maf = maf, 
+         top = 20,
+         removeNonMutated = TRUE,
+         drawRowBar = TRUE,
+         drawColBar = TRUE)
+dev.off()
+
+#############运行13.visualization.R，输出主要结果图

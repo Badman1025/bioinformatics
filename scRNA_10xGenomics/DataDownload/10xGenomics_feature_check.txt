@@ -1,0 +1,21 @@
+######################################################################
+分批送测时，EnsemblID转化symbleID可能会出现多个名称
+A68_features.tsv  A74_features.tsv  A91_features.tsv  A93_features.tsv  B8889_features.tsv
+A72_features.tsv  A90_features.tsv  A92_features.tsv  A95_features.tsv
+
+######################################################################
+# 生成 "EnsemblID \t symbol \t 文件名" 的长表
+for f in *_features.tsv; do
+  awk -v name="$f" 'BEGIN{FS=OFS="\t"} {print $1, $2, name}' "$f"
+done > all_features_long.tsv
+
+# 找出同一 Ensembl ID 对应多个 symbol 的情况
+cut -f1,2 all_features_long.tsv | sort -u | cut -f1 | uniq -d > conflict_ids.txt
+
+# 查看这些冲突 ID 的详细情况
+grep -Ff conflict_ids.txt all_features_long.tsv | sort -k1,1 -k2,2 | head -50
+
+# 统计冲突 ID 数量
+wc -l conflict_ids.txt
+
+grep -Ff conflict_ids.txt all_features_long.tsv | sort -k1,1 -k2,2 > conflict_detail.tsv

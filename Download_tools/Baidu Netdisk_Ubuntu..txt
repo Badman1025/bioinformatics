@@ -1,0 +1,14 @@
+wget https://github.com/qjfoidnh/BaiduPCS-Go/releases/download/v4.0.2/BaiduPCS-Go-v4.0.2-linux-amd64.zip
+unzip BaiduPCS-Go-v4.0.2-linux-amd64.zip
+cd BaiduPCS-Go-v4.0.2-linux-amd64
+chmod +x BaiduPCS-Go
+
+#F12 应用程序，BDUSS和最后一个STOKEN
+./BaiduPCS-Go login -bduss='VR5ZXhHMzVDbUVkZVphQUxrTmJPSn5DS1VGOUFmQ**************UFBJCQAAAAAAQAAAAEAAABamI0MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIxtx2qMbcdqN' -stoken='0cb79487fd092f86e174d6096****1563b360290104ca4c19b3d12cc51c7c97'
+
+#转存
+./BaiduPCS-Go transfer https://pan.baidu.com/s/1Kc6b0ypuBou3b9GS7CMy5w?pwd=trs3
+./BaiduPCS-Go ls
+#下载
+./BaiduPCS-Go download /summary.zip
+nohup ./BaiduPCS-Go download /我的资源/summary.zip --saveto /data/zhangyu/sc-Rat/0.download -p 16 > download.log 2>&1 &

@@ -1,0 +1,82 @@
+Naoto Kubota, Liang Chen, Sika Zheng, Shiba: a versatile computational method for systematic identification of differential RNA splicing across platforms, Nucleic Acids Research, Volume 53, Issue 4, 28 February 2025, gkaf098, https://doi.org/10.1093/nar/gkaf098
+
+擅长发现新事件，能同时捕获已知和未知的可变剪接事件。其统计方法对小样本量（甚至n=1）的数据也表现稳健，假阳性率较低。	适合分析没有生物学重复或重复数很少的样本，或希望挖掘未注释新剪接事件的研究。
+
+Perform mapping of RNA-seq reads to the reference genome and generate bam files with their index files (.bai) by software such as STAR and HISAT2.
+
+1.安装
+conda create -n shiba -c conda-forge -c bioconda shiba
+conda activate shiba
+pip install styleframe==4.2
+
+2. Prepare inputs
+
+(1)Short-read RNA-seq data
+experiment.tsv: A tab-separated text file of sample ID, path to bam files, and groups for differential analysis.
+
+sample	bam	group
+Ref_1	/path/to/workdir/bam/Ref_1.bam	Ref
+Ref_2	/path/to/workdir/bam/Ref_2.bam	Ref
+Alt_1	/path/to/workdir/bam/Alt_1.bam	Alt
+Alt_2	/path/to/workdir/bam/Alt_2.bam	Alt
+
+(2)Shiba supports long-read RNA-seq data
+sample	bam	group	technology
+Ref_1	/path/to/workdir/bam/Ref_1.bam	Ref	short
+Ref_2	/path/to/workdir/bam/Ref_2.bam	Ref	long
+Alt_1	/path/to/workdir/bam/Alt_1.bam	Alt	short
+Alt_2	/path/to/workdir/bam/Alt_2.bam	Alt	long
+
+(3)Use long-read data only for discovery of alternative RNA splicing events(整合)
+只想使用长读长RNA-seq数据进行可变剪接事件的发现，而不用于差异分析，您可以将第3列设置为与短读长数据不同的值。例如，使用短读长数据在Ref组和Alt组之间进行差异剪接分析，您可以为短读长数据设置Ref和Alt，而为长读长数据设置Ref_long和Alt_long，这样长读长数据将仅用于转录本组装，而不会用于差异分析。
+
+config.yaml: A yaml file of the configuration.
+
+workdir:
+  /path/to/workdir 
+gtf:
+  /path/to/Mus_musculus.GRCm38.102.gtf 
+experiment_table:
+  /path/to/experiment.tsv 
+unannotated:
+  True 
+
+# Junction read filtering
+minimum_anchor_length:
+  6 
+minimum_intron_length:
+  70 
+maximum_intron_length:
+  500000 
+strand:
+  XS 
+
+# PSI calculation
+only_psi:
+  False 
+only_psi_group:
+  False 
+fdr:
+  0.05 
+delta_psi:
+  0.1 
+reference_group:
+  Ref 
+alternative_group:
+  Alt 
+minimum_reads:
+  10 
+individual_psi:
+  True 
+ttest:
+  True 
+excel:
+  False
+
+2. Run
+#bai
+for bam in *.bam; do samtools index -@ 4 "$bam"; done
+nohup shiba.py -p 4 config.yaml > shiba.log 2>&1 &
+1299481
+
+

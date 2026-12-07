@@ -1,0 +1,43 @@
+> head(deg)##指定对应列即可
+                    logFC  AveExpr         t      P.Value    adj.P.Val        B
+ENSG00000187239 -1.153449 4.539890 -14.11077 2.961701e-15 1.127199e-11 24.67916
+ENSG00000111775  1.440699 5.066131  14.03964 3.404630e-15 1.127199e-11 24.54532
+ENSG00000146425  1.329861 4.122120  14.00623 3.635540e-15 1.127199e-11 24.48228
+ENSG00000122026  1.371708 6.541404  13.67423 7.023753e-15 1.742172e-11 23.84881
+ENSG00000197766 -4.324306 1.541617 -13.35417 1.339792e-14 2.769350e-11 23.22618
+ENSG00000177575 -3.072666 5.655755 -12.67467 5.476774e-14 7.546995e-11 21.86414
+                Symbol
+ENSG00000187239  FNBP1
+ENSG00000111775 COX6A1
+ENSG00000146425 DYNLT1
+ENSG00000122026  RPL21
+ENSG00000197766    CFD
+ENSG00000177575  CD163
+
+#############################
+# BiocManager::install("EnhancedVolcano")
+library(EnhancedVolcano)
+library(ggplot2)
+deg <- read.csv("GSE126848_DEGs.csv", row.names = 1)
+
+pdf("GSE126848_volcano_enhanced.pdf", width = 8, height = 7)
+
+EnhancedVolcano(deg,
+  lab = deg$Symbol,
+  x = "logFC",
+  y = "adj.P.Val",
+  pCutoff = 0.05,
+  FCcutoff = 1,
+  pointSize = 2.0,
+  labSize = 4.0,
+  col = c("grey70", "grey70", "grey70", "#E41A1C"),
+  colAlpha = 0.7,
+  legendPosition = "top",
+  legendLabSize = 11,
+  drawConnectors = TRUE,
+  widthConnectors = 0.5,
+  title = "GSE126848 Volcano Plot",
+  subtitle = "NAFLD vs Control",
+  xlab = bquote(~log[2]~"Fold Change"),
+  ylab = bquote(~-log[10]~italic("adj. P-value")))
+dev.off()

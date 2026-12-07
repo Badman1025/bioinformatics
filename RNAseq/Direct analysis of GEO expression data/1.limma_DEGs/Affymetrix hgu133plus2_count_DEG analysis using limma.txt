@@ -1,0 +1,81 @@
+wget https://ftp.ncbi.nlm.nih.gov/geo/series/GSE53nnn/GSE53757/matrix/GSE53757_series_matrix.txt.gz
+sed -n '/!series_matrix_table_begin/,/!series_matrix_table_end/p' GSE53757_series_matrix.txt | sed '1d;$d' > GSE53757_expr.tsv
+
+#BiocManager::install(c("limma", "hgu133plus2.db"))
+library(limma)
+library(hgu133plus2.db)
+
+expr <- read.table("GSE53757_expr.tsv", header = TRUE, row.names = 1,
+                   sep = "\t", check.names = FALSE)
+group_info <- read.csv("group.csv", header = TRUE, stringsAsFactors = FALSE)
+
+idx <- match(colnames(expr), group_info$GSM)
+
+if (any(is.na(idx))) {
+  print(colnames(expr)[is.na(idx)])
+  expr <- expr[, !is.na(idx)]
+  idx <- idx[!is.na(idx)]
+}
+
+group_vec <- group_info$group[idx]
+
+group_label <- ifelse(grepl("T$", group_vec), "Tumor",
+               ifelse(grepl("N$", group_vec), "Normal", NA))
+
+table(group_label, useNA = "ifany")
+
+group <- factor(group_label, levels = c("Normal", "Tumor"))
+
+design <- model.matrix(~0 + group)
+colnames(design) <- levels(group)
+
+fit <- lmFit(expr, design)
+contrast.matrix <- makeContrasts(Tumor - Normal, levels = design)
+fit2 <- contrasts.fit(fit, contrast.matrix)
+fit2 <- eBayes(fit2)
+
+all_deg <- topTable(fit2, coef = 1, number = Inf,
+                    adjust.method = "BH", sort.by = "P")
+
+deg_sig <- subset(all_deg, abs(logFC) > 1 & adj.P.Val < 0.05)
+
+probe_ids <- rownames(deg_sig)
+gene_symbols <- mapIds(hgu133plus2.db,
+                       keys = probe_ids,
+                       column = "SYMBOL",
+                       keytype = "PROBEID",
+                       multiVals = "first")
+
+deg_sig$Symbol <- gene_symbols
+deg_sig <- deg_sig[!is.na(deg_sig$Symbol), ]
+
+deg_sig <- deg_sig[order(abs(deg_sig$logFC), decreasing = TRUE), ]
+deg_sig <- deg_sig[!duplicated(deg_sig$Symbol), ]
+write.csv(deg_sig, "GSE53757_DEGs.csv", row.names = TRUE)
+
+> head(expr)
+           GSM1300062 GSM1300063 GSM1300064 GSM1300065  GSM1300066 GSM1300067
+1007_s_at 2327.127000 3346.00600 2178.40000 2785.51900 2865.286000 2565.55000
+1053_at    733.848300  458.73890  552.72860  248.75240  593.086700  333.78300
+117_at     287.424500  110.82950  532.73560   74.40186  224.176700  610.70370
+121_at    2344.182000 5662.03100 2026.04600 5347.32100 3235.304000 3489.15200
+1255_g_at    7.246009   69.16232   47.76679   57.40916    8.508058   39.07426
+1294_at    584.281700  642.59920  937.34810  711.77970  773.321000 1079.86600
+> head(group_info)
+         GSM group sample
+1 GSM1300062  102T      T
+2 GSM1300063  103N      N
+3 GSM1300064  104T      T
+4 GSM1300065  105N      N
+5 GSM1300066  106T      T
+6 GSM1300067  107N      N
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,8 @@
+#https://www.omicstudio.cn/home
+
+run 账号 密码
+
+download 'LC-X20/linux链接/Summary.tar.gz'
+download 'LC-X20/linux链接/Summary.tar.gz.md5'
+#验证数据完整性
+md5sum -c Summary.tar.gz.md5

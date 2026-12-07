@@ -1,0 +1,47 @@
+library(limma)
+library(edgeR)
+library(org.Hs.eg.db)
+
+counts <- read.table("GSE135251_counts.tsv", header = TRUE, row.names = 1,
+                     sep = "\t", check.names = FALSE)
+counts <- as.matrix(counts)
+storage.mode(counts) <- "numeric"
+
+group_info <- read.csv("group.csv", header = TRUE, stringsAsFactors = FALSE)
+idx <- match(colnames(counts), group_info$GSM)
+counts <- counts[, !is.na(idx)]
+idx <- idx[!is.na(idx)]
+
+group <- factor(group_info$sample[idx], levels = c("control", "MASLD"))
+
+dge <- DGEList(counts = counts, group = group)
+keep <- filterByExpr(dge, group = group)
+dge <- dge[keep, , keep.lib.sizes = FALSE]
+dge <- calcNormFactors(dge)
+logCPM <- cpm(dge, log = TRUE, prior.count = 2)
+
+design <- model.matrix(~0 + group)
+colnames(design) <- levels(group)
+fit <- lmFit(logCPM, design)
+fit2 <- contrasts.fit(fit, makeContrasts(MASLD - control, levels = design))
+fit2 <- eBayes(fit2, trend = TRUE)
+
+all_deg <- topTable(fit2, coef = 1, number = Inf, adjust.method = "BH", sort.by = "P")
+deg_sig <- subset(all_deg, abs(logFC) > 1 & adj.P.Val < 0.05)
+
+deg_sig$Symbol <- mapIds(org.Hs.eg.db, keys = rownames(deg_sig),
+                         column = "SYMBOL", keytype = "ENSEMBL", multiVals = "first")
+deg_sig <- deg_sig[!is.na(deg_sig$Symbol), ]
+deg_sig <- deg_sig[order(abs(deg_sig$logFC), decreasing = TRUE), ]
+deg_sig <- deg_sig[!duplicated(deg_sig$Symbol), ]
+
+write.csv(deg_sig, "GSE135251_DEGs.csv", row.names = TRUE)
+
+> head(counts)
+                GSM3998167 GSM3998168 GSM3998169 GSM3998170 GSM3998171
+ENSG00000000003       2565       2400       2391       2835       3099
+ENSG00000000005          0         14          0          0          0
+ENSG00000000419        605        525        709        671        869
+ENSG00000000457        315        330        329        418        348
+ENSG00000000460         92         89        115         97        108
+ENSG00000000938         96         91        292        115        144

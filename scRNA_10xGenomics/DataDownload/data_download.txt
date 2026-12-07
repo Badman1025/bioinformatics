@@ -1,0 +1,18 @@
+###########################联川数据下载：参考说明文档下载软件
+#https://www.omicstudio.cn/home
+#run 416837167@qq.com Aa123456!
+pkill -9 -f obs_service; run 416837167@qq.com Aa123456!
+
+#下载raw data和MD5，完成后核验完整性
+download 'LC-X20260423056-单细胞转录组(10x 3’)-云平台分析-illumina测序-GEM-X试剂/2026-09-11_12:53:13/Summary.tar.gz' '/data/sc/0.download/cellranger'
+download 'LC-X20260423056-单细胞转录组(10x 3’)-云平台分析-illumina测序-GEM-X试剂/2026-09-11_12:53:13/Summary.tar.gz.md5' '/data/sc/0.download/cellranger'
+md5sum -c Summary.tar.gz.md5
+tar -zxf Summary.tar.gz
+
+
+
+
+
+
+
+
