@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bioinformatics Scripts / 生物信息学脚本库</title>
+<style>
+:root {
+  --bg-primary: #f0f7ff;
+  --bg-secondary: #e6f0ff;
+  --bg-tertiary: #d9e6ff;
+  --text-primary: #2c3e50;
+  --text-secondary: #34495e;
+  --text-muted: #7f8c8d;
+  --accent-blue: #4A90E2;
+  --accent-cyan: #00c6ff;
+  --accent-purple: #9b59b6;
+  --accent-green: #2ecc71;
+  --accent-orange: #e67e22;
+  --accent-pink: #ff6b9d;
+  --card-bg: #ffffff;
+  --card-border: rgba(74,144,226,.12);
+  --card-hover: rgba(74,144,226,.05);
+  --input-bg: #ffffff;
+  --soft-bg: rgba(74,144,226,.09);
+  --grad: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+  --shadow-sm: 0 2px 10px rgba(74,144,226,.10);
+  --shadow-md: 0 4px 20px rgba(74,144,226,.15);
+  --shadow-lg: 0 8px 30px rgba(74,144,226,.22);
+  --transition-fast: .2s ease;
+  --transition-normal: .3s ease;
+  --radius: 18px;
+  --radius-sm: 10px;
+}
+[data-theme="dark"] {
+  --bg-primary: #1a1f2e;
+  --bg-secondary: #161a26;
+  --bg-tertiary: #121622;
+  --text-primary: #e8edf5;
+  --text-secondary: #c3cddd;
+  --text-muted: #8b96ac;
+  --card-bg: #1f2533;
+  --card-border: rgba(255,255,255,.10);
+  --card-hover: rgba(255,255,255,.05);
+  --input-bg: #252c3b;
+  --soft-bg: rgba(255,255,255,.07);
+  --shadow-sm: 0 2px 10px rgba(0,0,0,.30);
+  --shadow-md: 0 4px 20px rgba(0,0,0,.40);
+  --shadow-lg: 0 8px 30px rgba(0,0,0,.50);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: 'Noto Sans SC', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Microsoft YaHei', sans-serif;
+  background: linear-gradient(135deg, var(--bg-primary), var(--bg-secondary));
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  transition: background var(--transition-normal), color var(--transition-normal);
+}
+a { color: var(--accent-blue); text-decoration: none; }
+a:hover { color: var(--accent-cyan); }
+
+/* Header — PrivateNet avatar + gradient title + round actions */
+.site-header {
+  background: linear-gradient(135deg, var(--bg-primary), var(--bg-secondary));
+  border-bottom: 1px solid var(--card-border);
+  padding: 14px 32px;
+  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(10px);
+}
+.header-inner { max-width: 1500px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.user-info { display: flex; align-items: center; gap: 14px; }
+.header-logo-wrap {
+  flex: 0 0 auto;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  padding: 3px 7px;
+  box-shadow: var(--shadow-sm);
+}
+.header-logo { display: block; height: 46px; width: auto; }
+.header-tagline {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 600;
+  letter-spacing: .2px;
+  color: var(--text-secondary);
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.header-actions { display: flex; gap: 12px; align-items: center; }
+button {
+  font-family: inherit; font-size: 13px; cursor: pointer;
+  border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-primary);
+  border-radius: var(--radius-sm); padding: 6px 12px;
+  transition: all var(--transition-fast);
+}
+button:hover { border-color: var(--accent-blue); box-shadow: var(--shadow-sm); }
+button:disabled { cursor: not-allowed; opacity: .5; }
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 50%; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: var(--shadow-sm);
+}
+.icon-btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--accent-blue); }
+.icon-btn svg { width: 17px; height: 17px; }
+.lang-btn { font-size: 12px; font-weight: 700; color: var(--accent-blue); }
+button.primary {
+  background: var(--grad); color: #fff; border-color: transparent;
+  border-radius: 22px; padding: 8px 20px; font-weight: 600;
+  box-shadow: 0 4px 14px rgba(74,144,226,.35);
+}
+button.primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(74,144,226,.45); }
+
+/* Layout — two panels inside one viewport */
+.layout {
+  flex: 1 1 auto; min-height: 0; max-width: 1500px; width: 100%;
+  margin: 0 auto; padding: 20px 28px 24px;
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 20px;
+}
+.panel {
+  background: var(--card-bg); border: 1px solid var(--card-border);
+  border-radius: var(--radius); box-shadow: var(--shadow-md);
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+}
+.panel-head {
+  padding: 16px 20px 12px; border-bottom: 1px solid var(--card-border);
+  flex: 0 0 auto; text-align: center; position: relative;
+}
+.panel-head h2 {
+  margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--text-primary);
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.panel-head h2 { text-shadow: 0 1px 0 rgba(255,255,255,.4); }
+.panel-head .meta { display: block; color: var(--text-muted); font-size: .78rem; margin-top: 4px; }
+.panel-head #chat-clear { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); border-radius: 16px; font-size: .72rem; padding: 5px 12px; }
+.head-tools {
+  position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; gap: 8px;
+}
+.head-tools label { font-size: 11px; color: var(--text-muted); }
+.head-tools select {
+  font-family: inherit; font-size: 11px; padding: 4px 8px;
+  border: 1px solid var(--card-border); border-radius: 16px;
+  background: var(--input-bg); color: var(--text-secondary); cursor: pointer;
+}
+#file-meta { display: none; }
+
+/* Toolbar */
+.file-toolbar { padding: 12px 18px; border-bottom: 1px solid var(--card-border); flex: 0 0 auto; }
+.search-wrap { position: relative; }
+.search-wrap input {
+  width: 100%; padding: 9px 12px 9px 36px;
+  border: 1px solid var(--card-border); border-radius: 22px;
+  font-family: inherit; font-size: 13px; background: var(--input-bg); color: var(--text-primary);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.search-wrap input:focus, textarea:focus, .settings-body input:focus { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 3px rgba(74,144,226,.12); }
+.search-wrap svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
+.filters { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.chip {
+  padding: 5px 13px; border: 1px solid var(--card-border); border-radius: 18px;
+  background: var(--input-bg); font-size: 11.5px; color: var(--text-secondary); cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.chip:hover { border-color: var(--accent-blue); color: var(--accent-blue); transform: translateY(-1px); }
+.chip.active { background: var(--grad); border-color: transparent; color: #fff; font-weight: 600; box-shadow: var(--shadow-sm); }
+.about { margin-bottom: 8px; }
+.about summary { cursor: pointer; font-size: 11.5px; color: var(--accent-blue); padding: 2px 0; font-weight: 600; }
+.about p { margin: 6px 0 0; font-size: 11.5px; line-height: 1.65; color: var(--text-secondary); }
+
+/* File area — compact horizontal rows */
+.file-list { overflow-y: auto; flex: 1 1 auto; padding: 8px 16px 16px; }
+.file-group { display: block; margin-bottom: 14px; }
+.group-title {
+  text-align: left;
+  font-size: .76rem;
+  font-weight: 700;
+  color: var(--accent-purple);
+  padding: 5px 2px 6px;
+  border-bottom: 1px dashed var(--card-border);
+  margin-bottom: 5px;
+}
+.group-title::before { content: '✦ '; color: var(--accent-pink); }
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 3px 10px;
+  margin-bottom: 3px;
+  border: 1px solid var(--card-border);
+  border-radius: 7px;
+  background: var(--card-bg);
+  transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
+}
+.file-row:hover { border-color: var(--accent-blue); background: var(--card-hover); transform: translateX(2px); }
+.file-icon {
+  flex: 0 0 auto;
+  width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; color: #fff;
+  background: var(--grad); border-radius: 7px;
+}
+.file-icon.ext-r { background: linear-gradient(135deg, #4A90E2, #00c6ff); }
+.file-icon.ext-sh { background: linear-gradient(135deg, #2ecc71, #1abc9c); }
+.file-icon.ext-py { background: linear-gradient(135deg, #9b59b6, #ff6b9d); }
+.file-icon.ext-html { background: linear-gradient(135deg, #e67e22, #f1c40f); }
+.file-icon.ext-md { background: linear-gradient(135deg, #34495e, #7f8c8d); }
+.file-icon.ext-txt { background: linear-gradient(135deg, #607d8b, #90a4ae); }
+.file-info { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.file-name {
+  flex: 0 1 auto;
+  max-width: 58%;
+  font-size: .8rem; font-weight: 600; color: var(--text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: .68rem; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.file-size { flex: 0 0 auto; width: 54px; text-align: right; font-size: .66rem; color: var(--text-muted); }
+.preview-btn, .dl-btn {
+  flex: 0 0 auto;
+  text-decoration: none; text-align: center;
+  padding: 3px 9px; border-radius: 12px; font-size: .68rem;
+  opacity: 0; transition: all var(--transition-fast);
+}
+.file-row:hover .preview-btn, .file-row:hover .dl-btn,
+.file-row:focus-within .preview-btn, .file-row:focus-within .dl-btn { opacity: 1; }
+.preview-btn { border: 1px solid var(--card-border); color: var(--text-secondary); background: var(--input-bg); }
+.preview-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+.dl-btn { background: var(--grad); border: 1px solid transparent; color: #fff; font-weight: 600; }
+.dl-btn:hover { box-shadow: 0 4px 12px rgba(74,144,226,.35); color: #fff; }
+.empty { padding: 40px 20px; text-align: center; color: var(--text-muted); }
+@media (hover: none) {
+  .preview-btn, .dl-btn { opacity: 1; }
+}
+
+/* Chat area */
+.chat-messages { overflow-y: auto; flex: 1 1 auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+.msg {
+  padding: 13px 15px; border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm); background: var(--input-bg);
+  box-shadow: var(--shadow-sm);
+}
+.msg.user { border-left: 3px solid var(--accent-blue); }
+.msg.assistant { border-left: 3px solid var(--accent-cyan); }
+.msg-role { font-size: .72rem; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; letter-spacing: .3px; }
+.msg.user .msg-role { color: var(--accent-blue); }
+.msg.assistant .msg-role { color: var(--accent-cyan); }
+.msg-body { white-space: pre-wrap; word-break: break-word; font-size: .84rem; line-height: 1.7; color: var(--text-primary); }
+.msg.assistant .msg-body code { background: var(--soft-bg); border: 1px solid var(--card-border); padding: 1px 4px; border-radius: 4px; font-family: Consolas, Monaco, monospace; font-size: .8rem; color: var(--accent-purple); }
+.msg.assistant .msg-body pre { background: var(--bg-tertiary); border: 1px solid var(--card-border); color: var(--text-primary); padding: 10px 12px; border-radius: var(--radius-sm); overflow-x: auto; margin: 8px 0; }
+.msg.assistant .msg-body pre code { background: none; border: 0; padding: 0; color: inherit; }
+.typing { color: var(--text-muted); font-style: italic; }
+.examples { border-top: 1px solid var(--card-border); padding: 10px 18px 12px; flex: 0 0 auto; }
+.examples-head { font-size: .72rem; color: var(--text-muted); margin-bottom: 7px; }
+.example-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.example {
+  font-size: .72rem; padding: 5px 11px; border: 1px solid var(--card-border);
+  border-radius: 15px; background: var(--input-bg); color: var(--text-secondary); cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.example:hover { border-color: var(--accent-blue); color: var(--accent-blue); background: var(--card-hover); transform: translateY(-1px); }
+.chat-compose { border-top: 1px solid var(--card-border); padding: 12px 18px; flex: 0 0 auto; }
+.chat-compose textarea {
+  width: 100%; min-height: 58px; resize: vertical; padding: 9px 11px;
+  border: 1px solid var(--card-border); border-radius: var(--radius-sm);
+  font-family: inherit; font-size: .84rem; background: var(--input-bg); color: var(--text-primary);
+}
+.compose-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.status { font-size: .72rem; color: var(--text-muted); }
+.status.ok { color: var(--accent-green); }
+.status.err { color: #e74c3c; }
+.settings { border-top: 1px solid var(--card-border); flex: 0 0 auto; }
+.settings summary { padding: 10px 18px; cursor: pointer; font-size: .76rem; color: var(--accent-blue); user-select: none; font-weight: 600; }
+.settings summary:hover { background: var(--card-hover); }
+.settings-body { padding: 0 18px 14px; display: grid; gap: 7px; }
+.settings-body label { font-size: .7rem; color: var(--text-muted); }
+.settings-body input {
+  width: 100%; padding: 7px 9px; border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm); background: var(--input-bg); color: var(--text-primary);
+  font-family: Consolas, Monaco, monospace; font-size: .76rem;
+}
+.settings-note { font-size: .68rem; color: var(--text-muted); line-height: 1.6; }
+
+/* Footer */
+.site-footer { border-top: 1px solid var(--card-border); background: var(--card-bg); padding: 9px 28px; flex: 0 0 auto; }
+.footer-inner { max-width: 1500px; margin: 0 auto; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .7rem; color: var(--text-muted); }
+.footer-inner a { color: var(--accent-blue); text-decoration: none; }
+.footer-inner a:hover { color: var(--accent-cyan); text-decoration: underline; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: rgba(74,144,226,.28); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(74,144,226,.55); }
+::-webkit-scrollbar-track { background: transparent; }
+@media (max-width: 1100px) {
+  body { height: auto; min-height: 100vh; overflow: visible; }
+  .layout { grid-template-columns: 1fr; }
+  .panel { min-height: 460px; max-height: 72vh; }
+}
+@media (max-width: 600px) {
+  .site-header, .layout { padding-left: 14px; padding-right: 14px; }
+  .head-tools label { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <div class="user-info">
+      <div class="header-logo-wrap"><img src="BioLOGO.png" alt="Bioinformatics Script Library" class="header-logo"></div>
+      <h1 class="sr-only" data-i18n="siteTitle">生物信息学脚本库</h1>
+      <p class="header-tagline" data-i18n="siteSubtitle">Code Management with AI</p>
+    </div>
+    <div class="header-actions">
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="切换主题" title="切换主题"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></button>
+      <button id="lang-toggle" class="icon-btn lang-btn" type="button">EN</button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="filesTitle">🗂️ 代码文件</h2>
+      <div class="head-tools">
+        <label for="sort-select" data-i18n="sortLabel">排序</label>
+        <select id="sort-select">
+          <option value="name">A → Z</option>
+          <option value="name-desc">Z → A</option>
+          <option value="size-desc" data-i18n="sortSizeDesc">大小 ↓</option>
+          <option value="size-asc" data-i18n="sortSizeAsc">大小 ↑</option>
+        </select>
+        <span class="meta" id="file-meta"></span>
+      </div>
+    </div>
+    <div class="file-toolbar">
+      <details class="about">
+        <summary data-i18n="aboutTitle">关于本仓库</summary>
+        <p data-i18n="aboutText"></p>
+      </details>
+      <div class="search-wrap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4-4"></path></svg>
+        <input id="file-search" type="text" data-i18n-ph="searchPh" placeholder="搜索文件名或路径…">
+      </div>
+      <div class="filters" id="filters"></div>
+    </div>
+    <div class="file-list" id="file-list"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="chatTitle">💬 脚本问答</h2>
+      <button id="chat-clear" type="button" data-i18n="clearChat">清空记录</button>
+    </div>
+    <div class="chat-messages" id="chat-messages"></div>
+    <div class="examples">
+      <div class="examples-head" data-i18n="examplesTitle">示例问题（点击填入）</div>
+      <div class="example-list" id="example-list"></div>
+    </div>
+    <div class="chat-compose">
+      <textarea id="chat-input" data-i18n-ph="inputPh" placeholder="输入关于脚本、分析流程或生物信息学的问题…"></textarea>
+      <div class="compose-actions">
+        <span class="status" id="chat-status"></span>
+        <button id="chat-send" class="primary" type="button" data-i18n="send">发送</button>
+      </div>
+    </div>
+    <details class="settings" id="settings">
+      <summary data-i18n="settingsTitle">API 设置</summary>
+      <div class="settings-body">
+        <label for="api-key" data-i18n="apiKeyLabel">API 密钥（仅存于本机浏览器）</label>
+        <input id="api-key" type="password" data-i18n-ph="keyPh" placeholder="粘贴 SiliconFlow API Key（sf-…）" autocomplete="off">
+        <label for="base-url" data-i18n="baseUrlLabel">接口地址</label>
+        <input id="base-url" type="text" value="https://api.siliconflow.cn/v1" spellcheck="false">
+        <label for="model-id" data-i18n="modelLabel">模型</label>
+        <input id="model-id" type="text" value="Qwen/Qwen2.5-7B-Instruct" spellcheck="false">
+        <button id="test-conn" type="button" data-i18n="testConn">测试连接</button>
+        <div class="settings-note" data-i18n="settingsNote">密钥保存在当前浏览器的 localStorage（键名 DASHSCOPE_API_KEY），不会写入页面代码，也不会上传到任何服务器，请求由浏览器直接发往接口地址。</div>
+      </div>
+    </details>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span data-i18n="footerNote">脚本以模板为主，运行前请按实际数据与计算环境修改路径、线程数和文件名。</span>
+    <span><a href="https://github.com/Badman1025/bioinformatics" target="_blank" rel="noopener">Badman1025/bioinformatics</a></span>
+  </div>
+</footer>
+
+<script>
+const LLM_BASE_URL = "https://api.siliconflow.cn/v1";
+const LLM_MODEL = "Qwen/Qwen2.5-7B-Instruct";
+const LLM_API_KEY_ENV = "DASHSCOPE_API_KEY";
+
+const FILES = [{"path":"Alternative Splicing/shiba.txt","size":2659},{"path":"Common analysis/1.GO_KEGG.R","size":3609},{"path":"Common analysis/2.GSEA.R","size":4283},{"path":"Common analysis/3.Correlation_analysis_between_two_groups.R","size":1321},{"path":"Download_tools/Baidu Netdisk_Ubuntu..txt","size":817},{"path":"Download_tools/LC-Bio_Ubuntu.txt","size":204},{"path":"Pymol/Auto_dock-MD/01.1.run_docking.py","size":4059},{"path":"Pymol/Auto_dock-MD/01.2.PyMOL_views.txt","size":2994},{"path":"Pymol/Auto_dock-MD/02_prep_md.py","size":7277},{"path":"Pymol/Auto_dock-MD/03.1_run_equil.py","size":4494},{"path":"Pymol/Auto_dock-MD/03.2_plot_equil.py","size":2930},{"path":"Pymol/Auto_dock-MD/03.3_plot_equil.sh","size":3332},{"path":"Pymol/Auto_dock-MD/03.4_FreeEnergyLandscape.sh","size":3761},{"path":"Pymol/Auto_dock-MD/03.5_plot_3d_fel_advanced.py","size":3092},{"path":"Pymol/Auto_dock-MD/04_run_md.py","size":829},{"path":"Pymol/Auto_dock-MD/05_analysis.sh","size":2586},{"path":"Pymol/Auto_dock-MD/06_plot_md.py","size":2870},{"path":"Pymol/FEL_3D_Interactive.html","size":5031208},{"path":"Pymol/FEL_3D_Interactive1.html","size":5037888},{"path":"Pymol/Step_dock-MD/01.PyMOL_views.txt","size":2204},{"path":"Pymol/Step_dock-MD/02.MD.txt","size":7805},{"path":"Pymol/pymol-edu-license.lic","size":11908},{"path":"README.md","size":4976},{"path":"RNAseq/01.datadownload.sh","size":191},{"path":"RNAseq/02.fastq-dump.sh","size":2117},{"path":"RNAseq/03.salmon_index.sh","size":1109},{"path":"RNAseq/04.RNAseq_GRCh38_PE.sh","size":5009},{"path":"RNAseq/04.RNAseq_GRCh38_SE.sh","size":2030},{"path":"RNAseq/05.DEseq2_for_salmon.R","size":5198},{"path":"RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/Affymetrix hgu133plus2_count_DEG analysis using limma.txt","size":2681},{"path":"RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/Ensembl_count_DEG analysis using limma-Matched groups.txt","size":2000},{"path":"RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/Ensembl_count_DEG analysis using limma-unMatched groups.txt","size":2336},{"path":"RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/Symbol_count_PFKM_DEG analysis using limma-Matched groups.txt","size":2176},{"path":"RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/group.csv","size":7757},{"path":"RNAseq/Direct analysis of GEO expression data/2.Volcano_Limma_DEGs.txt","size":1511},{"path":"RNAseq/run_rnaseq_alignment单个数据补跑.sh","size":690},{"path":"RNAseq/sample_list.txt","size":97},{"path":"Spatial Transcriptomics/1.SpaceRanger.sh","size":0},{"path":"Spatial Transcriptomics/2.ST_basic.R","size":4523},{"path":"TCGA/1.TCGAbiolinks.R","size":26970},{"path":"TCGA/2.TCGAbiolinks_Spearman.R","size":5731},{"path":"Whole Exome Sequencing/01.datadownload.sh","size":111},{"path":"Whole Exome Sequencing/02.fastp_cleanQC.sh","size":713},{"path":"Whole Exome Sequencing/03.bwa_align.sh","size":754},{"path":"Whole Exome Sequencing/04.bqsr.sh","size":843},{"path":"Whole Exome Sequencing/05.somatic_mutation.sh","size":2253},{"path":"Whole Exome Sequencing/06.pass.vcf.sh","size":354},{"path":"Whole Exome Sequencing/07.norm.vcf.sh","size":387},{"path":"Whole Exome Sequencing/08.Mutation_annotationVEP.sh","size":584},{"path":"Whole Exome Sequencing/09.VCF_to_MAF.sh","size":669},{"path":"Whole Exome Sequencing/10.CNVkit.sh","size":585},{"path":"Whole Exome Sequencing/11.purity.sh","size":1582},{"path":"Whole Exome Sequencing/12.msi.sh","size":1587},{"path":"Whole Exome Sequencing/13.visualization.R","size":8144},{"path":"Whole Exome Sequencing/WES_code.txt","size":19854},{"path":"Whole Exome Sequencing/c697f36d7c53458298f9ada2cd0c8456.webp","size":53924},{"path":"Whole Exome Sequencing/tumor_normal_pairs.txt","size":48},{"path":"Whole Exome Sequencing/完整代码_暂未验证.txt","size":18703},{"path":"scRNA_10xGenomics/0.cellranger.sh","size":2249},{"path":"scRNA_10xGenomics/01.Reference/1.scRNA_analyse-V1.R","size":19116},{"path":"scRNA_10xGenomics/01.Reference/1.scRNA_analyse-V2.R","size":19211},{"path":"scRNA_10xGenomics/01.Reference/1.scRNA_analyse-V3.R","size":15460},{"path":"scRNA_10xGenomics/05.Pseudotime analysis/5.Slingshot.R","size":2565},{"path":"scRNA_10xGenomics/1.scRNA_analyse-V4_rcellmarker.R","size":16366},{"path":"scRNA_10xGenomics/1.scRNA_analyse-V4_rcellmarker_NoHarmoney.R","size":15672},{"path":"scRNA_10xGenomics/10.scTenifoldKnock.R","size":3958},{"path":"scRNA_10xGenomics/11.DEG_GSEA_Rat.R","size":7707},{"path":"scRNA_10xGenomics/1_2.celltype_anno_manual-SingleR.R","size":5917},{"path":"scRNA_10xGenomics/2.scRNA_basic.R","size":9582},{"path":"scRNA_10xGenomics/3.scRNA_DEGs_group.R","size":15943},{"path":"scRNA_10xGenomics/3_2.scRNA_DEGs_buding.R","size":9122},{"path":"scRNA_10xGenomics/4.CellChat_human-M.R","size":15086},{"path":"scRNA_10xGenomics/4.CellChat_mouse-M.R","size":15086},{"path":"scRNA_10xGenomics/4.CellChat_otherSpecies-S.R","size":10365},{"path":"scRNA_10xGenomics/5.monocle3_human_allCells.R","size":6795},{"path":"scRNA_10xGenomics/5.monocle3_selectCell-gene.R","size":3739},{"path":"scRNA_10xGenomics/6.sc_enrichment_analysis.R","size":11298},{"path":"scRNA_10xGenomics/7.selectCell_view_genes.R","size":4308},{"path":"scRNA_10xGenomics/8.selectCell_reCluster.R","size":8634},{"path":"scRNA_10xGenomics/9.selectCell_reCluster_monocle3.R","size":4627},{"path":"scRNA_10xGenomics/DataDownload/10xGenomics_feature_check.txt","size":966},{"path":"scRNA_10xGenomics/DataDownload/data_download.txt","size":666},{"path":"scRNA_10xGenomics/Drug_prediction/1.beyondcell.txt","size":5560},{"path":"scRNA_10xGenomics/RCellMarker cell annotation scoring.docx","size":12706}];
+const CODE_INDEX = {"Alternative Splicing/shiba.txt":"Naoto Kubota, Liang Chen, Sika Zheng, Shiba: a versatile computational method for systematic identification of differential RNA splicing across platforms, Nucleic Acids Research, Volume 53, Issue 4, 2...\n擅长发现新事件，能同时捕获已知和未知的可变剪接事件。其统计方法对小样本量（甚至n=1）的数据也表现稳健，假阳性率较低。\t适合分析没有生物学重复或重复数很少的样本，或希望挖掘未注释新剪接事件的研究。\nPerform mapping of RNA-seq reads to the reference genome and generate bam files with their index files (.bai) by software such as STAR and HISAT2.\n1.安装\nconda create -n shiba -c conda-forge -c bioconda shiba\nconda activate shiba\npip install styleframe==4.2\n2. Prepare inputs\n(1)Short-read RNA-seq data\nexperiment.tsv: A tab-separated text file of sample ID, path to bam files, and groups for differential analysis.\nsample\tbam\tgroup\nRef_1\t/path/to/workdir/bam/Ref_1.bam\tRef\nRef_2\t/path/to/workdir/bam/Ref_2.bam\tRef\nAlt_1\t/path/to/workdir/bam/Alt_1.bam\tAlt\nAlt_2\t/path/to/workdir/bam/Alt_2.bam\tAlt\n(2)Shiba supports long-read RNA-seq data\nsample\tbam\tgroup\ttechnology\nRef_1\t/path/to/workdir/bam/Ref_1.bam\tRef\tshort\nRef_2\t/path/to/workdir/bam/Ref_2.bam\tRef\tlong\nAlt_1\t/path/to/workdir/bam/Alt_1.bam\tAlt\tshort\nAlt_2\t/path/to/workdir/bam/Alt_2.bam\tAlt\tlong\n(3)Use long-read data only for discovery of alternative RNA splicing events(整合)\n只想使用长读长RNA-seq数据进行可变剪接事件的发现，而不用于差异分析，您可以将第3列设置为与短读长数据不同的值。例如，使用短读长数据在Ref组和Alt组之间进行差异剪接分析，您可以为短读长数据设置Ref和Alt，而为长读长数据设置Ref_long和Alt_long，这样长读长数据将仅用于转录本组装，而不会用于差异分析。","Common analysis/1.GO_KEGG.R":"library(clusterProfiler)\nlibrary(org.Hs.eg.db)\nlibrary(ggplot2)\nlibrary(readxl)\nlibrary(dplyr)\n#有ALL_symble列即可\ngenes <- unique(na.omit(read_excel(\"DEGs_coExpression.xlsx\")$ALL_symble))\nentrez <- bitr(genes, \"SYMBOL\", \"ENTREZID\", org.Hs.eg.db)\ntheme_pub <- theme_bw(base_size = 13) +\n  theme(\n    panel.grid.major.y = element_blank(),\n    panel.grid.minor = element_blank(),\n    panel.border = element_rect(color = \"black\", linewidth = 0.6),\n    axis.text.y = element_text(size = 11, color = \"black\"),\n    axis.text.x = element_text(size = 11, color = \"black\"),\n    plot.title = element_text(hjust = 0.5, face = \"bold\", size = 14)\n  )\nwrap_term <- function(x, width = 45) {\n  sapply(x, function(s) paste(strwrap(s, width = width), collapse = \"\\n\"))\n}\nmake_dot <- function(obj, title, show = 15) {\n  df <- as.data.frame(obj)\n  df <- df[order(df$p.adjust), ]\n  df <- df[seq_len(min(show, nrow(df))), ]\n  ratio_num <- sapply(strsplit(as.character(df$GeneRatio), \"/\"),\n                      function(x) as.numeric(x[1]) / as.numeric(x[2]))\n  df$GeneRatio_num <- as.numeric(ratio_num)\n  df$Description <- wrap_term(as.character(df$Description))\n  df$Description <- factor(df$Description, levels = rev(unique(df$Description)))\n  ggplot(df, aes(x = GeneRatio_num, y = Description)) +\n    geom_point(aes(size = Count, color = p.adjust)) +","Common analysis/2.GSEA.R":"library(clusterProfiler)\nlibrary(org.Hs.eg.db)\nlibrary(enrichplot)\nlibrary(ggplot2)\nsetwd('C:/Users/chenk/Desktop/R_run')\nde_genes <- read.csv(\"DE_Skeletal_muscle_Ischemia_vs_Control_significant.csv\")\ngene_list <- de_genes$avg_log2FC\nnames(gene_list) <- de_genes$gene\ngene_list <- sort(gene_list, decreasing = TRUE)\nentrez_ids <- bitr(names(gene_list), fromType = \"SYMBOL\", toType = \"ENTREZID\", OrgDb = org.Hs.eg.db)\ngene_list_entrez <- gene_list[names(gene_list) %in% entrez_ids$SYMBOL]\nnames(gene_list_entrez) <- entrez_ids$ENTREZID[match(names(gene_list_entrez), entrez_ids$SYMBOL)]\ngene_list_entrez <- sort(gene_list_entrez, decreasing = TRUE)\ngse_go <- gseGO(geneList = gene_list_entrez, OrgDb = org.Hs.eg.db, keyType = \"ENTREZID\", ont = \"BP\", minGSSize = 10, maxGSSize = 500, pvalueCutoff = 0.05)\nwrite.csv(as.data.frame(gse_go), \"GSEA_GO_results.csv\", row.names = FALSE)\ngse_kegg <- gseKEGG(geneList = gene_list_entrez, organism = \"hsa\", minGSSize = 10, maxGSSize = 500, pvalueCutoff = 0.05)\nwrite.csv(as.data.frame(gse_kegg), \"GSEA_KEGG_results.csv\", row.names = FALSE)\npdf(\"GSEA_GO_top6.pdf\", width = 10, height = 8)\ngseaplot2(gse_go, geneSetID = 1:min(6, nrow(gse_go)))\ndev.off()\npdf(\"GSEA_KEGG_top6.pdf\", width = 10, height = 8)\ngseaplot2(gse_kegg, geneSetID = 1:min(6, nrow(gse_kegg)))\ndev.off()\ngse_kegg_df <- as.data.frame(gse_kegg)\nampk_row <- grep(\"AMPK\", gse_kegg_df$Description)","Common analysis/3.Correlation_analysis_between_two_groups.R":"library(ggplot2)\nlibrary(ggpubr)\ndata <- read.csv(\"data2.csv\")\ncor_test <- cor.test(data$AMP, data$PRPP, method = \"pearson\")\nr_value <- round(cor_test$estimate, 3)\np_value <- cor_test$p.value\np_label <- ifelse(p_value < 0.001, \"p < 0.001\", paste(\"p =\", round(p_value, 3)))\n# 创建发表级散点图\np <- ggplot(data, aes(x = AMP, y = PRPP)) +\n  geom_point(size = 1.5, alpha = 0.6, color = \"#2E86AB\") +\n  geom_smooth(method = \"lm\", se = TRUE, color = \"#A23B72\", fill = \"#A23B72\", alpha = 0.2) +\n  stat_cor(method = \"pearson\",\n           label.x = min(data$AMP),\n           label.y = max(data$PRPP),\n           size = 4.5) +\n  labs(\n    title = \"AMP vs PRPP Correlation\",\n    x = \"AMP (scFEA score)\",\n    y = \"PRPP (scFEA score)\"\n  ) +\n  theme_classic() +\n  theme(\n    plot.title = element_text(size = 14, face = \"bold\", hjust = 0.5),\n    axis.title = element_text(size = 12),\n    axis.text = element_text(size = 10),\n    panel.grid.major = element_line(color = \"gray90\", size = 0.5),\n    panel.grid.minor = element_blank()\n  )\nggsave(\"AMP_PRP_correlation_ISC.pdf\", plot = p, width = 6, height = 5, dpi = 300)\ncat(\"Correlation Analysis Results:\\n\")\ncat(paste(\"Pearson's r =\", r_value, \"\\n\"))\ncat(paste(\"P-value =\", p_value, \"\\n\"))\ncat(paste(\"Number of cells =\", nrow(data), \"\\n\"))","Download_tools/Baidu Netdisk_Ubuntu..txt":"wget https://github.com/qjfoidnh/BaiduPCS-Go/releases/download/v4.0.2/BaiduPCS-Go-v4.0.2-linux-amd64.zip\nunzip BaiduPCS-Go-v4.0.2-linux-amd64.zip\ncd BaiduPCS-Go-v4.0.2-linux-amd64\nchmod +x BaiduPCS-Go\n#F12 应用程序，BDUSS和最后一个STOKEN\n./BaiduPCS-Go login -bduss='VR5ZXhHMzVDbUVkZVphQUxrTmJPSn5DS1VGOUFmQ**************UFBJCQAAAAAAQAAAAEAAABamI0MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIxtx2q...\n#转存\n./BaiduPCS-Go transfer https://pan.baidu.com/s/1Kc6b0ypuBou3b9GS7CMy5w?pwd=trs3\n./BaiduPCS-Go ls\n#下载\n./BaiduPCS-Go download /summary.zip\nnohup ./BaiduPCS-Go download /我的资源/summary.zip --saveto /data/zhangyu/sc-Rat/0.download -p 16 > download.log 2>&1 &","Download_tools/LC-Bio_Ubuntu.txt":"#https://www.omicstudio.cn/home\nrun 账号 密码\ndownload 'LC-X20/linux链接/Summary.tar.gz'\ndownload 'LC-X20/linux链接/Summary.tar.gz.md5'\n#验证数据完整性\nmd5sum -c Summary.tar.gz.md5","Pymol/Auto_dock-MD/01.1.run_docking.py":"import os\nimport re\nimport glob\nimport subprocess\nfrom datetime import datetime\nPROTEIN_PDB = \"4BWE-GPC1.pdb\"\nBOX_SIZE = 20\nEXHAUSTIVENESS = 8\nVINA_SEED = 42\nVINA_CPU = 0\ndef run(cmd, **kw):\n        return subprocess.run(cmd, check=True, text=True, capture_output=True, **kw)\ndef parse_vina_mode1(log_file):\ndef detect_pocket_center(pdb_path):\nrun([\"pymol\", \"-cq\", \"-d\", f\"load {os.path.join(CURRENT_DIR, PROTEIN_PDB)}, prot; remove solvent; remove not polymer and not chain A; save {temp_chainA_het}, prot\"])\nrun([\"obabel\", pure_A_pdb, \"-O\", os.path.join(TEMP_DIR, \"rec.pdbqt\"), \"-xr\"])\n    LIG = os.path.splitext(os.path.basename(sdf))[0]\n    run([\"obabel\", sdf, \"-O\", lig_pdbqt, \"-h\", \"-p\", \"7.4\"])\n    conf = f\"receptor = {os.path.join(TEMP_DIR, 'rec.pdbqt')}\\nligand = {lig_pdbqt}\\ncenter_x = {CX:.3f}\\ncenter_y = {CY:.3f}\\ncenter_z = {CZ:.3f}\\nsize_x = {BOX_SIZE}\\nsize_y = {BOX_SIZE}\\nsize_z = {...\n    run([\"vina\", \"--config\", os.path.join(TEMP_DIR, f\"conf_{LIG}.txt\"), \"--log\", log_file])","Pymol/Auto_dock-MD/01.2.PyMOL_views.txt":"cd C:/Users/67640/Desktop/R_environment","Pymol/Auto_dock-MD/02_prep_md.py":"import os\nimport re\nimport shutil\nimport subprocess\nimport sys\ndef run(cmd, cwd=None):\n        return subprocess.run(cmd, cwd=cwd, check=True, text=True, capture_output=True)\ndef find_latest_docking():\ndef extract_molname_from_itp(itp_path):\ndef strip_atomtypes(itp_in, itp_out):\ndef main():\nfrom pdbfixer import PDBFixer\nfrom openmm.app import PDBFile\n    run([\"python3\", tmp_fix], cwd=md_dir)\n    run([\"gmx\", \"pdb2gmx\", \"-f\", \"receptor_fixed.pdb\",\n    run([\"obabel\", \"ligand.pdb\", \"-O\", \"lig.mol2\", \"-h\"], cwd=md_dir)\n    run([\"acpype\", \"-i\", \"lig.mol2\", \"-b\", LIGAND_NAME,\n    gro_lig    = os.path.join(acpype_dir, f\"{LIGAND_NAME}_GMX.gro\")\n    run([\"gmx\", \"editconf\", \"-f\", \"complex_initial.gro\",\n    run([\"gmx\", \"solvate\", \"-cp\", \"complex_box.gro\",\n    run([\"gmx\", \"editconf\", \"-f\", \"complex_solv.gro\",","Pymol/Auto_dock-MD/03.1_run_equil.py":"import os\nimport subprocess\nimport sys\ncutoff-scheme = Verlet\ndef run(cmd, cwd, stdin_str=None):\n        subprocess.run(cmd, shell=True, check=True, input=stdin_str, text=True, cwd=cwd)\ndef main():","Pymol/Auto_dock-MD/03.2_plot_equil.py":"import os\nimport subprocess\nimport matplotlib.pyplot as plt\n# 指向你的工作目录\nWORK_DIR = \"MD_Setup/GPC1_estradiol\"\ndef get_energy(xvg_file, term, out_file):\n    \"\"\"调用 gmx energy 提取数据\"\"\"\n    # 模拟输入 'term'（如 'Temperature'）和 '0'（结束）\n    input_str = f\"{term}\\n0\\n\"\n    cmd = f\"echo -e '{input_str}' | gmx energy -f {xvg_file} -o {out_file}\"\n    print(f\"提取数据: {term} -> {out_file}\")\n    subprocess.run(cmd, shell=True, check=True, cwd=WORK_DIR, stdout=subprocess.DEVNULL)\ndef plot_xvg(xvg_file, title, ylabel, color=\"b\", ax=None):\n    \"\"\"解析 xvg 文件并画图\"\"\"\n    data = []\n    with open(os.path.join(WORK_DIR, xvg_file), 'r') as f:\n        for line in f:\n            if line.startswith(('#', '@')):\n                continue\n            parts = line.split()\n            if len(parts) >= 2:\n                data.append((float(parts[0]), float(parts[1])))\n    if not data:\n        print(f\"警告: {xvg_file} 没有数据！\")\n        return\n    x, y = zip(*data)\n    if ax is None:\n        fig, ax = plt.subplots(figsize=(8, 5))\n    ax.plot(x, y, color=color, linewidth=1.5)\n    ax.set_title(title, fontsize=14)\n    ax.set_xlabel(\"Time (ps) / Step\", fontsize=12)\n    ax.set_ylabel(ylabel, fontsize=12)\n    ax.grid(True, linestyle='--', alpha=0.6)\ndef main():\n    if not os.path.isdir(WORK_DIR):\n        print(\"找不到工作目录，请检查路径\")\n        return\n    print(\"开始提取数据并绘图...\")\n    # 1. 能量最小化 (EM) - 提取 Potential Energy","Pymol/Auto_dock-MD/03.3_plot_equil.sh":"cd MD_Setup/GPC1_estradiol\necho \"Backbone\" \"Protein\" | gmx rms -s npt.tpr -f npt.xtc -o rmsd.xvg -tu ns\necho \"Protein\" | gmx gyrate -s npt.tpr -f npt.xtc -o gyrate.xvg\necho \"Protein\" \"System\" | gmx trjconv -s npt.tpr -f npt.xtc -o npt_center.xtc -pbc mol -center\necho \"Protein\" | gmx rmsf -s npt.tpr -f npt_center.xtc -o rmsf.xvg -res\necho -e \"name 13 Ligand\\nq\" | gmx make_ndx -f npt.tpr -o index.ndx > /dev/null 2>&1\nprintf \"1\\n13\\n\" | gmx hbond -s npt.tpr -f npt.xtc -n index.ndx -num hbnum.xvg -tu ns -r 0.35 > /dev/null 2>&1\ncat << 'EOF' > plot_all.py\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport os\nfrom matplotlib.backends.backend_pdf import PdfPages\nplt.rcParams['font.family'] = 'sans-serif'\nplt.rcParams['font.sans-serif'] = ['Arial', 'DejaVu Sans']\nplt.rcParams['axes.linewidth'] = 1.2\nplt.rcParams['xtick.major.size'] = 5\nplt.rcParams['ytick.major.size'] = 5\ndef read_xvg(filename):\n    if not os.path.exists(filename):\n        return None, None\n    try:\n        data = np.loadtxt(filename, comments=['#', '@'])\n        return data[:, 0], data[:, 1]\n    except:\n        return None, None\npdf = PdfPages('Dynamics_Analysis.pdf')\ntime_rmsd, rmsd = read_xvg(\"rmsd.xvg\")\nif time_rmsd is not None:\n    fig, ax = plt.subplots(figsize=(6, 4))\n    ax.plot(time_rmsd, rmsd * 10, color='#1f77b4', linewidth=1.5)\n    avg_rmsd = np.mean(rmsd[len(rmsd)//2:] * 10)","Pymol/Auto_dock-MD/03.4_FreeEnergyLandscape.sh":"#!/bin/bash\ncd MD_Setup/GPC1_estradiol\npython plot_fel.py\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport os\nfrom scipy.ndimage import gaussian_filter\ndef read_2d_xvg(filename):","Pymol/Auto_dock-MD/03.5_plot_3d_fel_advanced.py":"import numpy as np\nimport plotly.graph_objects as go\nfrom scipy.ndimage import gaussian_filter\nimport os\nfilepath = \"MD_Setup/FLNA_estradiol/proj_2d.xvg\"\nif not os.path.exists(filepath):\n    print(f\"❌ 找不到文件 {filepath}，请检查路径。\")\nelse:\n    # 2. 读取数据\n    data = np.loadtxt(filepath, comments=['#', '@'])\n    pc1 = data[:, 0]\n    pc2 = data[:, 1]\n    # 3. 计算自由能 (高斯平滑处理)\n    hist, xedges, yedges = np.histogram2d(pc1, pc2, bins=50, density=True)\n    free_energy = np.zeros_like(hist)\n    valid_bins = hist > 0\n    free_energy[valid_bins] = -np.log(hist[valid_bins])\n    vmax_val = 8.0\n    free_energy[~valid_bins] = vmax_val\n    free_energy = gaussian_filter(free_energy, sigma=1.0)\n    free_energy = np.clip(free_energy, 0, vmax_val)\n    # 4. 生成网格中心坐标\n    x_centers = (xedges[:-1] + xedges[1:]) / 2\n    y_centers = (yedges[:-1] + yedges[1:]) / 2\n    X, Y = np.meshgrid(x_centers, y_centers)\n    Z = free_energy.T\n    # 5. 绘制 3D 表面 + 等高线投影 (修复了 Plotly 语法)\n    fig = go.Figure(data=[\n        # 第一层：主 3D 表面\n        go.Surface(\n            z=Z, x=X, y=Y,\n            colorscale='Jet',\n            cmin=0, cmax=vmax_val,\n            # 【修复点】：废弃了 titleside，改用 title=dict(side=\"right\")\n            colorbar=dict(title=dict(text='G (kJ/mol)', side='right'), len=0.7),\n            name='Energy Surface',\n            showscale=True\n        ),\n        # 第二层：底部等高线投影\n        go.Surface(","Pymol/Auto_dock-MD/04_run_md.py":"import os\nimport subprocess\nimport sys\nWORK_DIR = \"MD_Setup/GPC1_estradiol\"\ndef run(cmd, cwd):\n    print(f\"\\n>>> {cmd}\")\n    try:\n        subprocess.run(cmd, shell=True, check=True, text=True, cwd=cwd)\n    except subprocess.CalledProcessError:\n        print(f\"!! 命令失败: {cmd}\")\n        sys.exit(1)\ndef main():\n    full_work_dir = os.path.join(os.getcwd(), WORK_DIR)\n    if not os.path.isdir(full_work_dir):\n        sys.exit(f\"找不到 {full_work_dir}\")\n    # 生产模拟（从 NPT 的 checkpoint 续）\n    print(\"\\n[1/1] 生产模拟 MD ...\")\n    run(\"gmx grompp -f md.mdp -c npt.gro -t npt.cpt -p topol.top -o md.tpr -maxwarn 1\", cwd=full_work_dir)\n    run(\"gmx mdrun -v -deffnm md\", cwd=full_work_dir)\n    print(f\"\\n生产模拟完成！md.tpr/md.xtc 在 {full_work_dir}\")\nif __name__ == \"__main__\":\n    main()","Pymol/Auto_dock-MD/05_analysis.sh":"#!/bin/bash\n# ============================================================\n# 05_analysis.sh —— PBC + 提取数据 + 归档\n# 依赖：md.tpr / md.xtc（04 产物）\n# 用法：bash 05_analysis.sh\n# ============================================================\nset -e\ncd ~/pymol/GPC1/chagpt/MD_Setup/GPC1_estradiol\necho \"==================================================\"\necho \"[0/4] PBC 处理：居中 + 消除跨边界跳变\"\necho \"==================================================\"\nif [ ! -f md_center.xtc ]; then\n    gmx trjconv -s md.tpr -f md.xtc -o md_center.xtc -pbc mol -center <<EOF\n1\n0\nEOF\nelse\n    echo \"  md_center.xtc 已存在，跳过\"\nfi\necho \"\"\necho \"==================================================\"\necho \"[1/4] 建 index.ndx（Protein + UNL 并集组）\"\necho \"==================================================\"\nif [ ! -f index.ndx ]; then\n    gmx make_ndx -f md.tpr -o index.ndx <<EOF\n1 | 13\nq\nEOF\nelse\n    echo \"  index.ndx 已存在，跳过\"\nfi\necho \"\"\necho \"==================================================\"\necho \"[2/4] 提取数据\"\necho \"==================================================\"\n# 2.1 RMSD backbone\necho \"  → rmsd_backbone.xvg\"\nprintf \"4\\n4\\n\" | gmx rms -s md.tpr -f md_center.xtc -n index.ndx -tu ns -o rmsd_backbone.xvg\n# 2.2 RMSD ligand\necho \"  → rmsd_ligand.xvg\"\nprintf \"13\\n13\\n\" | gmx rms -s md.tpr -f md_center.xtc -n index.ndx -tu ns -o rmsd_ligand.xvg\n# 2.3 RMSF\necho \"  → rmsf.xvg\"","Pymol/Auto_dock-MD/06_plot_md.py":"import numpy as np\nimport matplotlib.pyplot as plt\nimport os\nplt.rcParams['font.family'] = 'sans-serif'\nplt.rcParams['font.sans-serif'] = ['Arial']\nplt.rcParams['axes.linewidth'] = 1.5\n# ⚠️ 已修复：因为 gmx 用了 -tu ns，时间列已是 ns，不再 /1000\ndef plot_rmsd():\n    p_data = np.loadtxt(\"rmsd_backbone.xvg\", comments=['#', '@'])\n    l_data = np.loadtxt(\"rmsd_ligand.xvg\",   comments=['#', '@'])\n    plt.figure(figsize=(6, 4))\n    plt.plot(p_data[:, 0], p_data[:, 1], label='Protein Backbone', color='blue',  linewidth=1.5)\n    plt.plot(l_data[:, 0], l_data[:, 1], label='Ligand (Estradiol)', color='green', linewidth=1.5)\n    plt.xlabel('Time (ns)', fontsize=12)\n    plt.ylabel('RMSD (nm)',  fontsize=12)\n    plt.legend(frameon=False)\n    plt.tight_layout()\n    plt.savefig('RMSD_plot.png', dpi=300)\n    plt.close()\n    print(\"RMSD_plot.png 生成完毕！\")\ndef plot_rmsf():\n    data = np.loadtxt(\"rmsf.xvg\", comments=['#', '@'])\n    plt.figure(figsize=(8, 4))\n    plt.plot(data[:, 0], data[:, 1], color='red', linewidth=1.2)\n    plt.xlabel('Residue Number', fontsize=12)\n    plt.ylabel('RMSF (nm)', fontsize=12)\n    plt.tight_layout()\n    plt.savefig('RMSF_plot.png', dpi=300)\n    plt.close()\n    print(\"RMSF_plot.png 生成完毕！\")\ndef plot_gyrate():\n    data = np.loadtxt(\"gyrate.xvg\", comments=['#', '@'])\n    plt.figure(figsize=(6, 4))\n    plt.plot(data[:, 0], data[:, 1], color='purple', linewidth=1.5)","Pymol/FEL_3D_Interactive.html":"[non-text asset, 5031208 bytes; no source code to explain]","Pymol/FEL_3D_Interactive1.html":"[non-text asset, 5037888 bytes; no source code to explain]","Pymol/Step_dock-MD/01.PyMOL_views.txt":"print cmd.get_names(\"objects\")\n#['estradiol_docked', 'GPC1_receptor']\n#################################################view style1\nhide everything, GPC1_receptor\nshow cartoon, GPC1_receptor\ncolor grey80, GPC1_receptor\nbg_color white\n# 小分子换成黄色碳骨架，氧红色，氮蓝色\nshow sticks, estradiol_docked\ncolor yellow, estradiol_docked and elem C\ncolor red, estradiol_docked and elem O\ncolor blue, estradiol_docked and elem N\n#显示氢键（相互作用力）\ndistance hbonds, estradiol_docked, GPC1_receptor, 3.5, mode=2\n#把“抓”住小分子的氨基酸显示出来\n# 选择口袋残基（距离小分子 4 埃以内）\nselect pocket, GPC1_receptor within 4 of estradiol_docked\n# 将选中的口袋残基显示为棍状，并按原子上色\nshow sticks, pocket\ncolor cyan, pocket and elem C\n#放大并查看\nzoom estradiol_docked, 5\n#给口袋氨基酸打上名字标签\nlabel pocket and name CA, resn + resi\nhide sticks, elem H\nshow sticks, (pocket or estradiol_docked) and elem H\nset cartoon_transparency, 0.3, GPC1_receptor\nsave C:/Users/67640/Desktop/ampyrone_docking_result.pse\nsave C:/Users/67640/Desktop/GPC1_with_ampyrone.pdb\nray 2400, 1800\npng C:/Users/67640/Desktop/ampyrone_docking_result.png, dpi=300\n#################################################view style2\n# 1. 清理当前杂乱显示\nhide everything\nshow cartoon, all\n# 2. 精确选中配体和口袋\nselect ligand, estradiol_docked\nselect pocket, byres (GPC1_receptor within 4.0 of ligand)\n# 3. 生成灰色实心表面\nshow surface, GPC1_receptor\ncolor grey80, GPC1_receptor\nset surface_color, grey80, GPC1_receptor\nset transparency, 0, GPC1_receptor","Pymol/Step_dock-MD/02.MD.txt":"cd MD_Setup/20261105_xxxxx/GPC1_estradiol\npython shift_ligand.py\nmkdir result_MD\n###############################出图：python plot_md.py\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport os\ndef plot_rmsd():\ndef plot_rmsf():\ndef plot_gyrate():\ndef plot_dist():\ndef plot_hbond():","Pymol/pymol-edu-license.lic":"{\"licenseFile\":\"ewogICJsaWNlbnNlRmlsZVR5cGUiOiAibG9jYWwtZW50aXRsZW1lbnQiLAogICJodW1hblJlYWRhYmxlUHJldmlldyI6IHsKICAgICJsaWNlbnNlRmlsZVR5cGUiOiAibG9jYWwtZW50aXRsZW1lbnQiLAogICAgIm1hY2hpbmVJZCI6IFtdLAog...","README.md":"# bioinformatics\n一个可复用的生物信息学分析脚本集合，覆盖从测序数据下载、质控、比对与定量，到差异表达、功能富集、可视化，以及分子对接与分子动力学模拟的常用流程。脚本按分析类型分目录组织，多数为可直接修改参数后运行的模板。\n## 目录结构\n| 目录 | 内容 |\n| --- | --- |\n| `scRNA_10xGenomics/` | 10x Genomics 单细胞 RNA 测序分析 |\n| `RNAseq/` | 批量 RNA 测序分析 |\n| `Whole Exome Sequencing/` | 全外显子测序（WES）分析 |\n| `TCGA/` | TCGA 数据挖掘与预后建模 |\n| `Spatial Transcriptomics/` | 空间转录组分析 |\n| `Common analysis/` | 通用下游分析（富集、相关性） |\n| `Alternative Splicing/` | 可变剪接分析 |\n| `Pymol/` | 分子对接与分子动力学模拟 |\n| `Download_tools/` | 数据下载工具配置 |\n## 各模块说明\n### scRNA_10xGenomics/\n单细胞分析主流程与常用扩展分析：\n- `0.cellranger.sh`：SRA 数据下载与 Cell Ranger 表达矩阵生成。\n- `01.Reference/`：不同版本的 Seurat 分析流程参考脚本。\n- `2.scRNA_basic.R`：基于已完成聚类注释的 Seurat 对象生成基础可视化图表。\n- `3.scRNA_DEGs_group.R`、`3_2.scRNA_DEGs_buding.R`：组间差异表达分析。\n- `1_2.celltype_anno_manual-SingleR.R`、`1.scRNA_analyse-V4_rcellmarker*.R`：细胞类型自动/手动注释。\n- `4.CellChat_*.R`：细胞通讯分析（按人、小鼠及其他物种分版）。\n- `5.monocle3_*.R`、`05.Pseudotime analysis/5.Slingshot.R`：拟时序分析。\n- `6.sc_enrichment_analysis.R`：差异基因富集分析。\n- `7`–`9.selectCell_*.R`：特定细胞筛选、重聚类与拟时序。\n- `10.scTenifoldKnock.R`：基于单细胞的虚拟基因敲除分析。\n- `11.DEG_GSEA_Rat.R`：大鼠数据的差异分析与 GSEA。\n- `Drug_prediction/1.beyondcell.txt`：基于 Beyondcell 的药物敏感性分析。\n- `DataDownload/`：数据下载与参考文件。\n主要依赖：Seurat、ggplot2、dplyr、patchwork、cowplot、pheatmap、SingleR、CellChat、monocle3、Slingshot、clusterProfiler 等 R 包。\n### RNAseq/\n批量 RNA-seq 从原始数据到差异表达的流程：\n- `01.datadownload.sh`、`02.fastq-dump.sh`：测序数据下载。","RNAseq/01.datadownload.sh":"mkdir 1.raw_fq 2.CleanData 3.hisat2_align 4.featureCounts 5.salmon 6.DEG_DESeq2\nfor i in $(cat SRR_Acc_List.txt); do\n   wget -c \"https://sra-pub-run-odp.s3.amazonaws.com/sra/${i}/${i}\";\ndone","RNAseq/02.fastq-dump.sh":"#!/bin/bash\n# ===== 配置参数 =====\nmax_jobs=4                    # 最大并行数（根据CPU核心数调整）\ninput_list=\"SRR_Acc_List.txt\" # SRR名称列表文件\nlog_dir=\"logs\"                # 日志目录（可选）\n# ===== 创建日志目录（可选） =====\nmkdir -p $log_dir\n# ===== 检查列表文件是否存在 =====\nif [ ! -f \"$input_list\" ]; then\n    echo \"错误: $input_list 文件不存在！\"\n    exit 1\nfi\n# ===== 读取SRR列表 =====\nmapfile -t srr_list < $input_list\n# ===== 检查是否有文件 =====\nsra_count=0\nfor srr in \"${srr_list[@]}\"; do\n    if [ -f \"${srr}\" ]; then\n        ((sra_count++))\n    else\n        echo \"警告: ${srr} 不存在，跳过\"\n    fi\ndone\nif [ $sra_count -eq 0 ]; then\n    echo \"错误: 没有找到任何  文件！\"\n    exit 1\nfi\necho \"找到 $sra_count 个  文件，开始转换...\"\necho \"最大并行数: $max_jobs\"\necho \"========================================\"\n# ===== 提交任务 =====\nsubmitted=0\nfor srr in \"${srr_list[@]}\"; do\n    # 跳过不存在的文件\n    if [ ! -f \"${srr}\" ]; then\n        continue\n    fi\n    # 如果已存在 .fastq.gz，跳过（避免重复转换）\n    if [ -f \"${srr}_1.fastq.gz\" ] || [ -f \"${srr}.fastq.gz\" ]; then\n        echo \"跳过 $srr (已存在 FASTQ 文件)\"\n        continue\n    fi\n    # 等待并行数降到限制以下\n    while [ $(jobs -r | wc -l) -ge $max_jobs ]; do\n        echo \"当前并行任务数达到上限 ($max_jobs)，等待中...\"\n        sleep 5\n    done\n    # 提交任务到后台\n    log_file=\"$log_dir/${srr}.log\"\n    nohup fastq-dump --split-3 -gzip ${srr} > $log_file 2>&1 &\n    echo \"已提交: $srr (PID: $!, 日志: $log_file)\"\n    ((submitted++))\ndone\n# ===== 等待所有任务完成 =====","RNAseq/03.salmon_index.sh":"#human\nwget -c https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_50/gencode.v50.transcripts.fa.gz\nwget -c https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_50/GRCh38.primary_assembly.genome.fa.gz\ngunzip gencode.v50.transcripts.fa.gz\ngunzip GRCh38.primary_assembly.genome.fa.gz\n#hisat2构建索引\n# 提取剪接位点\nhisat2_extract_splice_sites.py gencode.v50.annotation_GRCh38.gtf > genome.ss\n# 提取外显子\nhisat2_extract_exons.py gencode.v50.annotation_GRCh38.gtf > genome.exon\nhisat2-build -p 16 \\\n             --ss genome.ss \\\n             --exon genome.exon \\\n             GRCh38.primary_assembly.genome.fa \\\n             /data/zhangyu/biosoft/genome/hisat2_index/gencode.v50_GRCh38\n# 生成诱饵列表\ngrep \"^>\" GRCh38.primary_assembly.genome.fa | cut -d \" \" -f 1 | sed 's/>//g' > decoys.txt\ncat gencode.v50.transcripts.fa GRCh38.primary_assembly.genome.fa > gentrome.fa\n# salmon构建索引\nsalmon index -t gentrome.fa -d decoys.txt -i /data/zhangyu/biosoft/genome/salmon_index/gencode_GRCh38/transcript_index -k 31 -p 16 --gencode","RNAseq/04.RNAseq_GRCh38_PE.sh":"#!/usr/bin/bash\n# 使用方法\n# 理论上只需要修改base_dir即可运行\n# 将该脚本和所有fastq.gz文件放置于Rawdata中，将其作为RAW_DATA_DIR，运行改脚本\n# 需要以下软件multiqc(1.35)、trim_galore(2.2.0)、fastqc(v0.12.1)、hisat2(2.2.3)、samtools(1.24)、featureCounts(v2.0.6)、salmon(2.4.1)\n# 使用conda rnaseq环境，16vcpu，换机子要更改代码的线程，加速运行\n# 设置工作目录变量，方便后续修改\nmkdir -p ${CLEAN_DIR}\nmkdir -p ${QC_DIR}\ncd ${CLEAN_DIR}\ncd ${QC_DIR}\nmultiqc ${QC_DIR} -o ${QC_DIR}\nmkdir $base_dir/3.hisat2_align\nmkdir -p $output_dir/flagstat\ncd $output_dir\nhisat2 -t -p 32 -x $index -1 $input_dir/${id}_*1*gz -2 $input_dir/${id}_*2*gz -S ${id}.sam\nsamtools sort ${id}.sam -@ 4 -o ${id}_sorted.bam\nsamtools index -@ 4 \"${id}_sorted.bam\"\n# samtools index and flagstat\ncd $output_dir/flagstat\n# ls $output_dir/*.bam | xargs  -i  samtools index  -@  12  {}\nsamtools flagstat -@ 8 $id > $(basename $id '.bam').flagstat\nmultiqc ./\nmkdir -p $base_dir/4.featureCounts\ncd $base_dir/4.featureCounts\nfeatureCounts -T 4 -p -a $gtf -o counts.txt $output_dir/*.bam\nmkdir $base_dir/5.salmon\ncd $base_dir/5.salmon","RNAseq/04.RNAseq_GRCh38_SE.sh":"#!/usr/bin/bash\nbase_dir=\"/data/zhangyu/结直肠癌/GSE336319_organoid\"\nRAW_DATA_DIR=\"${base_dir}/1.raw_fq\"\nCLEAN_DIR=\"${base_dir}/2.CleanData\"\nQC_DIR=\"${CLEAN_DIR}/qc2\"\necho -e \"\\n\\n\\n# Clean ! trim_galore !!!\\n\\n\\n\"\ndate\nmkdir -p ${CLEAN_DIR} ${QC_DIR}\ncd ${CLEAN_DIR}\nls ${RAW_DATA_DIR}/*.fastq.gz | xargs -n1 basename | sed 's/\\.fastq\\.gz$//' | sort -u > ${base_dir}/idname\ncat ${base_dir}/idname | while read id\ndo\necho \"Processing: ${id}\"\ntrim_galore -j 4 -q 25 --phred33 --length 50 --stringency 3 --gzip -o ${CLEAN_DIR} ${RAW_DATA_DIR}/${id}.fastq.gz\ndone\necho -e \"\\n\\n\\n去接头后质控分析!!!\\n\\n\\n\"\ncd ${QC_DIR}\nfastqc -t 12 -o ${QC_DIR} ${CLEAN_DIR}/*trimmed.fq.gz\nmultiqc ${QC_DIR} -o ${QC_DIR}\ndate\necho -e \"\\n\\n\\n# Align ! hisat2 !!!\\n\\n\\n\"\ndate\nindex='/data/zhangyu/biosoft/genome/hisat2_index/grch38_tran/genome_tran'\noutput_dir=\"${base_dir}/3.hisat2_align\"\nmkdir -p ${output_dir}/flagstat\ncd ${output_dir}\ncat ${base_dir}/idname | while read id\ndo\necho \"Aligning: ${id}\"\nhisat2 -t -p 32 -x ${index} -U ${CLEAN_DIR}/${id}*trimmed.fq.gz -S ${id}.sam\nsamtools sort ${id}.sam -@ 4 -o ${id}_sorted.bam\nsamtools index -@ 4 ${id}_sorted.bam\nrm ${id}.sam\ndone\ncd ${output_dir}/flagstat\nls ${output_dir}/*.bam | while read bam; do\nsamtools flagstat -@ 8 ${bam} > $(basename ${bam} .bam).flagstat\ndone\nmultiqc ./\ndate\necho -e \"\\n\\n\\n# Count ! featureCounts !!!\\n\\n\\n\"\ndate","RNAseq/05.DEseq2_for_salmon.R":"#运行代码：\n#Rscript 05.DEseq2_for_salmon.R . D0 D4 . 5.salmon/sample_list.txt\n#对照在前，实验组在后，sample_list.txt文件格式如下：\n#run\tcondition\n#SRR6396823_quant\tD0\n#SRR6396828_quant\tD0\n#SRR6396824_quant\tD4\n#SRR6396829_quant\tD4\nsetwd('/data/zhangyu/结直肠癌/GSE336319_organoid')\nargs=(commandArgs(TRUE))\nlibrary(\"DESeq2\")\nlibrary(\"tximport\")\nlibrary(\"readr\")\nlibrary(\"edgeR\")\nlibrary(\"methods\")\nlibrary(\"BiocParallel\")\nlibrary(\"vsn\")\nlibrary(\"pheatmap\")\nlibrary(data.table)\nlibrary(ggrepel)\nlibrary(ggplot2)\nout_dir <- \"6.DEG_DESeq2\"\nif (!dir.exists(out_dir)) dir.create(out_dir, recursive = TRUE)\nsamples <- read.table(file.path(dir, cmp_file), header=TRUE)\nt2s <- fread(\"/data/zhangyu/biosoft/genome/salmon_index/t2s_vm25_gencode_GRCh38_noVer.txt\",\ntxi <- tximport(files, type = \"salmon\", tx2gene = t2s,\ndds <- DESeqDataSetFromTximport(txi, sampleTable, ~condition)\nwrite.table( de.genes.id,\nwrite.table( count.resSig[order(count.resSig$padj, decreasing = F), ],\nwrite.table( count.res[order(count.res$padj, decreasing = F), ],","RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/Affymetrix hgu133plus2_count_DEG analysis using limma.txt":"wget https://ftp.ncbi.nlm.nih.gov/geo/series/GSE53nnn/GSE53757/matrix/GSE53757_series_matrix.txt.gz\nsed -n '/!series_matrix_table_begin/,/!series_matrix_table_end/p' GSE53757_series_matrix.txt | sed '1d;$d' > GSE53757_expr.tsv\n#BiocManager::install(c(\"limma\", \"hgu133plus2.db\"))\nlibrary(limma)\nlibrary(hgu133plus2.db)\nexpr <- read.table(\"GSE53757_expr.tsv\", header = TRUE, row.names = 1,\n                   sep = \"\\t\", check.names = FALSE)\ngroup_info <- read.csv(\"group.csv\", header = TRUE, stringsAsFactors = FALSE)\nidx <- match(colnames(expr), group_info$GSM)\nif (any(is.na(idx))) {\n  print(colnames(expr)[is.na(idx)])\n  expr <- expr[, !is.na(idx)]\n  idx <- idx[!is.na(idx)]\n}\ngroup_vec <- group_info$group[idx]\ngroup_label <- ifelse(grepl(\"T$\", group_vec), \"Tumor\",\n               ifelse(grepl(\"N$\", group_vec), \"Normal\", NA))\ntable(group_label, useNA = \"ifany\")\ngroup <- factor(group_label, levels = c(\"Normal\", \"Tumor\"))\ndesign <- model.matrix(~0 + group)\ncolnames(design) <- levels(group)\nfit <- lmFit(expr, design)\ncontrast.matrix <- makeContrasts(Tumor - Normal, levels = design)\nfit2 <- contrasts.fit(fit, contrast.matrix)\nfit2 <- eBayes(fit2)\nall_deg <- topTable(fit2, coef = 1, number = Inf,\n                    adjust.method = \"BH\", sort.by = \"P\")\ndeg_sig <- subset(all_deg, abs(logFC) > 1 & adj.P.Val < 0.05)\nprobe_ids <- rownames(deg_sig)\ngene_symbols <- mapIds(hgu133plus2.db,","RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/Ensembl_count_DEG analysis using limma-Matched groups.txt":"library(limma)\nlibrary(edgeR)\nlibrary(org.Hs.eg.db)\ncounts <- read.table(\"GSE135251_counts.tsv\", header = TRUE, row.names = 1,\n                     sep = \"\\t\", check.names = FALSE)\ncounts <- as.matrix(counts)\nstorage.mode(counts) <- \"numeric\"\ngroup_info <- read.csv(\"group.csv\", header = TRUE, stringsAsFactors = FALSE)\nidx <- match(colnames(counts), group_info$GSM)\ncounts <- counts[, !is.na(idx)]\nidx <- idx[!is.na(idx)]\ngroup <- factor(group_info$sample[idx], levels = c(\"control\", \"MASLD\"))\ndge <- DGEList(counts = counts, group = group)\nkeep <- filterByExpr(dge, group = group)\ndge <- dge[keep, , keep.lib.sizes = FALSE]\ndge <- calcNormFactors(dge)\nlogCPM <- cpm(dge, log = TRUE, prior.count = 2)\ndesign <- model.matrix(~0 + group)\ncolnames(design) <- levels(group)\nfit <- lmFit(logCPM, design)\nfit2 <- contrasts.fit(fit, makeContrasts(MASLD - control, levels = design))\nfit2 <- eBayes(fit2, trend = TRUE)\nall_deg <- topTable(fit2, coef = 1, number = Inf, adjust.method = \"BH\", sort.by = \"P\")\ndeg_sig <- subset(all_deg, abs(logFC) > 1 & adj.P.Val < 0.05)\ndeg_sig$Symbol <- mapIds(org.Hs.eg.db, keys = rownames(deg_sig),\n                         column = \"SYMBOL\", keytype = \"ENSEMBL\", multiVals = \"first\")\ndeg_sig <- deg_sig[!is.na(deg_sig$Symbol), ]\ndeg_sig <- deg_sig[order(abs(deg_sig$logFC), decreasing = TRUE), ]\ndeg_sig <- deg_sig[!duplicated(deg_sig$Symbol), ]","RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/Ensembl_count_DEG analysis using limma-unMatched groups.txt":"##anno: Count grouping is more than group\nlibrary(limma)\nlibrary(edgeR)\nlibrary(org.Hs.eg.db)\ncounts <- read.table(\"GSE126848_Gene_counts_raw.txt\", header = TRUE, row.names = 1,\n                     sep = \"\\t\", check.names = FALSE)\ncounts <- as.matrix(counts)\nstorage.mode(counts) <- \"numeric\"\ncolnames(counts) <- sprintf(\"%04d\", as.integer(colnames(counts)))\ngroup_info <- read.csv(\"group.csv\", header = TRUE, stringsAsFactors = FALSE)\ngroup_info$GSM <- sprintf(\"%04d\", as.integer(group_info$GSM))\ngroup_info <- group_info[group_info$sample %in% c(\"control\", \"NAFLD\"), ]\ncommon <- intersect(group_info$GSM, colnames(counts))\ngroup_info <- group_info[match(common, group_info$GSM), ]\ncounts <- counts[, common, drop = FALSE]\ngroup <- factor(group_info$sample, levels = c(\"control\", \"NAFLD\"))\ntable(group)\ndge <- DGEList(counts = counts, group = group)\nkeep <- filterByExpr(dge, group = group)\ndge <- dge[keep, , keep.lib.sizes = FALSE]\ndge <- calcNormFactors(dge)\nlogCPM <- cpm(dge, log = TRUE, prior.count = 2)\ndesign <- model.matrix(~0 + group)\ncolnames(design) <- levels(group)\nfit <- lmFit(logCPM, design)\nfit2 <- contrasts.fit(fit, makeContrasts(NAFLD - control, levels = design))\nfit2 <- eBayes(fit2, trend = TRUE)\nall_deg <- topTable(fit2, coef = 1, number = Inf, adjust.method = \"BH\", sort.by = \"P\")\ndeg_sig <- subset(all_deg, abs(logFC) > 1 & adj.P.Val < 0.05)","RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/Symbol_count_PFKM_DEG analysis using limma-Matched groups.txt":"#symbol gene expression matrix, add a unique index to the first column for DEG analysis\n#limma处理带负值的标准化矩阵\nlibrary(limma)\ntmp <- read.table(\"log2_transformation_normalization.txt\", header = TRUE, sep = \"\\t\",\n                  check.names = FALSE, row.names = NULL)\nsymbol <- as.character(tmp[[2]])\nexpr <- tmp[, -(1:2)]\nexpr[] <- lapply(expr, function(x) as.numeric(as.character(x)))\nexpr <- as.matrix(expr)\nrownames(expr) <- symbol\nkeep_gene <- rowSums(!is.na(expr)) == ncol(expr) & rowSums(expr, na.rm = TRUE) > 0\nexpr <- expr[keep_gene, ]\ngroup_info <- read.csv(\"group.csv\", header = TRUE, stringsAsFactors = FALSE)\ncolnames(expr) <- as.character(colnames(expr))\ngroup_info$GSM <- as.character(group_info$GSM)\ngroup_info <- group_info[group_info$sample %in% c(\"control\", \"PDAC\"), ]\ncommon <- intersect(group_info$GSM, colnames(expr))\ngroup_info <- group_info[match(common, group_info$GSM), ]\nexpr <- expr[, common, drop = FALSE]\ngroup <- factor(group_info$sample, levels = c(\"control\", \"PDAC\"))\ntable(group)\nkeep <- rowSums(expr > 1) >= 3\nexpr <- expr[keep, ]\ndesign <- model.matrix(~0 + group)\ncolnames(design) <- levels(group)\nfit <- lmFit(expr, design)\nfit2 <- contrasts.fit(fit, makeContrasts(PDAC - control, levels = design))\nfit2 <- eBayes(fit2, trend = TRUE)\nall_deg <- topTable(fit2, coef = 1, number = Inf, adjust.method = \"BH\", sort.by = \"P\")","RNAseq/Direct analysis of GEO expression data/1.limma_DEGs/group.csv":"","RNAseq/Direct analysis of GEO expression data/2.Volcano_Limma_DEGs.txt":"> head(deg)##指定对应列即可\n                    logFC  AveExpr         t      P.Value    adj.P.Val        B\nENSG00000187239 -1.153449 4.539890 -14.11077 2.961701e-15 1.127199e-11 24.67916\nENSG00000111775  1.440699 5.066131  14.03964 3.404630e-15 1.127199e-11 24.54532\nENSG00000146425  1.329861 4.122120  14.00623 3.635540e-15 1.127199e-11 24.48228\nENSG00000122026  1.371708 6.541404  13.67423 7.023753e-15 1.742172e-11 23.84881\nENSG00000197766 -4.324306 1.541617 -13.35417 1.339792e-14 2.769350e-11 23.22618\nENSG00000177575 -3.072666 5.655755 -12.67467 5.476774e-14 7.546995e-11 21.86414\n                Symbol\nENSG00000187239  FNBP1\nENSG00000111775 COX6A1\nENSG00000146425 DYNLT1\nENSG00000122026  RPL21\nENSG00000197766    CFD\nENSG00000177575  CD163\n#############################\n# BiocManager::install(\"EnhancedVolcano\")\nlibrary(EnhancedVolcano)\nlibrary(ggplot2)\ndeg <- read.csv(\"GSE126848_DEGs.csv\", row.names = 1)\npdf(\"GSE126848_volcano_enhanced.pdf\", width = 8, height = 7)\nEnhancedVolcano(deg,\n  lab = deg$Symbol,\n  x = \"logFC\",\n  y = \"adj.P.Val\",\n  pCutoff = 0.05,\n  FCcutoff = 1,\n  pointSize = 2.0,\n  labSize = 4.0,\n  col = c(\"grey70\", \"grey70\", \"grey70\", \"#E41A1C\"),\n  colAlpha = 0.7,\n  legendPosition = \"top\",\n  legendLabSize = 11,\n  drawConnectors = TRUE,\n  widthConnectors = 0.5,\n  title = \"GSE126848 Volcano Plot\",\n  subtitle = \"NAFLD vs Control\",\n  xlab = bquote(~log[2]~\"Fold Change\"),","RNAseq/run_rnaseq_alignment单个数据补跑.sh":"#!/bin/bash\n# run_rnaseq_alignment.sh - 数据补跑，生成BAM，最后统一完成salmon\nwget -c https://sra-pub-run-odp.s3.amazonaws.com/sra/SRR6396823/SRR6396823\nfastq-dump --split-3 --gzip SRR6396823\ntrim_galore -j 4 -q 25 --phred33 --length 50 --stringency 3 --paired --gzip SRR6396823_1.fastq.gz SRR6396823_2.fastq.gz\nindex='/data/zhangyu/biosoft/genome/hisat2_index/grch38_tran/genome_tran'\nhisat2 -t -p 32 -x $index -1 SRR6396823_1.fastq.gz -2 SRR6396823_2.fastq.gz -S SRR6396823.sam\nsamtools sort SRR6396823.sam -@ 4 -o SRR6396823_sorted.bam\nsamtools index SRR6396823_sorted.bam\nrm SRR6396823.sam\nsamtools flagstat -@ 8 SRR6396823_sorted.bam > SRR6396823_sorted.flagstat","RNAseq/sample_list.txt":"run\tcondition\nSRR6396823_quant\tD0\nSRR6396828_quant\tD0\nSRR6396824_quant\tD4\nSRR6396829_quant\tD4","Spatial Transcriptomics/1.SpaceRanger.sh":"","Spatial Transcriptomics/2.ST_basic.R":"library(Seurat)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(dplyr)\n  st_filtered <- FindVariableFeatures(st_filtered, assay = \"SCT\", nfeatures = 3000)\nst_filtered <- RunPCA(\nst_filtered <- RunUMAP(st_filtered, dims = 1:20)\nst_filtered <- FindNeighbors(st_filtered, dims = 1:20)\nst_filtered <- FindClusters(st_filtered, resolution = 0.5)\nprint(DimPlot(st_filtered, reduction = \"umap\", group.by = \"seurat_clusters\", label = TRUE) + ggtitle(\"UMAP by Cluster\"))\nmarkers <- FindAllMarkers(st_filtered, assay = \"SCT\", only.pos = TRUE, min.pct = 0.25, logfc.threshold = 0.25)\nwrite.csv(markers, file = \"markers.csv\", row.names = TRUE)\ntop10 <- markers %>% group_by(cluster) %>% top_n(10, avg_log2FC)\nsaveRDS(st_filtered, file = \"st_data.rds\")","TCGA/1.TCGAbiolinks.R":"#conda create -n TCGA -c conda-forge -c bioconda bioconductor-tcgabiolinks r-base\n#conda activate TCGA\n# ============================================================\n# TCGA-PAAD 基因诊断与预后分析（发表级）\n# ============================================================\nlibrary(TCGAbiolinks)\nlibrary(SummarizedExperiment)\nlibrary(survival)\nlibrary(survminer)\nlibrary(pROC)\nlibrary(timeROC)\nlibrary(ggplot2)\nlibrary(dplyr)\nlibrary(gridExtra)\nlibrary(grid)\nlibrary(glmnet)\nlibrary(randomForestSRC)\nlibrary(survivalsvm)\nlibrary(reshape2)\nlibrary(cowplot)\nquery <- GDCquery(\n  workflow.type = \"STAR - Counts\"\nclinical <- GDCquery_clinic(project = cancer_type, type = \"clinical\")\nwrite.csv(surv_df, \"00_surv_df_merged.csv\", row.names = FALSE)\n  cutoff_val <- cp$cutpoint$cutpoint\n  surv_df$group <- ifelse(surv_df[[g]] > cutoff_val, \"High\", \"Low\")\n  fit <- survfit(Surv(OS.time, OS) ~ group, data = surv_df)\n    Gene = g, Cutoff = cutoff_val, LogRank_P = pval))\nwrite.csv(km_summary, \"01_KM_summary.csv\", row.names = FALSE)\n  cutoff_val <- km_summary$Cutoff[km_summary$Gene == g]","TCGA/2.TCGAbiolinks_Spearman.R":"library(TCGAbiolinks)\nlibrary(SummarizedExperiment)\nlibrary(survival)\nlibrary(survminer)\nlibrary(pROC)\nlibrary(timeROC)\nlibrary(ggplot2)\nlibrary(dplyr)\nlibrary(gridExtra)\nlibrary(grid)\nlibrary(glmnet)\nlibrary(randomForestSRC)\nlibrary(survivalsvm)\nlibrary(reshape2)\nlibrary(cowplot)\nlibrary(rstatix)\nquery <- GDCquery(\n  workflow.type = \"STAR - Counts\"\n  kw_results <- rbind(kw_results, data.frame(gene = g, p_kw = kw$p.value, n = nrow(df_sub)))\n  cor_results <- rbind(cor_results, data.frame(gene = g, rho = ct$estimate, p = ct$p.value, n = nrow(df_sub)))","Whole Exome Sequencing/01.datadownload.sh":"for i in $(cat SRR_Acc_List.txt); do\n   wget -c \"https://sra-pub-run-odp.s3.amazonaws.com/sra/${i}/${i}\";\ndone","Whole Exome Sequencing/02.fastp_cleanQC.sh":"cat SRR_Acc_List.txt | while read name; do\n    (\n    fastp \\\n        -i 0.rawdata/${name}_1.fastq.gz \\\n        -o 2.clean_QC/${name}_1.clean.fastq.gz \\\n        -I 0.rawdata/${name}_2.fastq.gz \\\n        -O 2.clean_QC/${name}_2.clean.fastq.gz \\\n        --detect_adapter_for_pe \\\n        -q 20 --cut_front --cut_tail --cut_window_size 5 --cut_mean_quality 20 \\\n        -l 36 -c -w 10 \\\n        -j 2.clean_QC/${name}.fastp.json \\\n        -h 2.clean_QC/${name}.fastp.html\n    ) &\n    # 每4个样本等待一次，避免同时跑太多\n    [ $(jobs -r | wc -l) -ge 4 ] && wait\ndone\nwait\necho \"Running MultiQC ...\"\nmultiqc 2.clean_QC/ -o 2.clean_QC -n multiqc_report\necho \"Done! Open fastp_out/multiqc_report.html\"","Whole Exome Sequencing/03.bwa_align.sh":"REF=\"0.ref/assembly38_WES_bwa_index\"\ncat SRR_Acc_List.txt | while read name; do\n    (\n    bwa-mem2 mem -t 6 \\\n        -R \"@RG\\tID:${name}\\tSM:${name}\\tLB:lib1\\tPL:ILLUMINA\" \\\n        \"$REF\" \\\n        \"2.clean_QC/${name}_1.clean.fastq.gz\" \\\n        \"2.clean_QC/${name}_2.clean.fastq.gz\" | \\\n    samtools sort -@ 4 -m 2G -o \"3.align/${name}.sorted.bam\" -\n    #标记重复（WES标准步骤，GATK后续需要）\n    gatk MarkDuplicates \\\n        -I \"3.align/${name}.sorted.bam\" \\\n        -O \"3.align/${name}.markdup.bam\" \\\n        -M \"3.align/${name}.markdup_metrics.txt\" \\\n        --REMOVE_DUPLICATES false\n    samtools index \"3.align/${name}.markdup.bam\"\n    rm \"3.align/${name}.sorted.bam\"\n    ) &\n    [ $(jobs -r | wc -l) -ge 2 ] && wait\ndone\nwait","Whole Exome Sequencing/04.bqsr.sh":"REF=\"0.ref/Homo_sapiens_assembly38.fasta\"\nDBSNP=\"0.ref/dbsnp_138.hg38.vcf.gz\"\nMILLS=\"0.ref/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz\"\nKG=\"0.ref/1000G_phase1.snps.high_confidence.hg38.vcf.gz\"\nBED=\"0.ref/xgen_plus_spikein.GRCh38.bed\"\ncat SRR_Acc_List.txt | while read name; do\n    (\n    gatk BaseRecalibrator \\\n        -R \"$REF\" \\\n        -I \"3.align/${name}.markdup.bam\" \\\n        --known-sites \"$DBSNP\" \\\n        --known-sites \"$MILLS\" \\\n        --known-sites \"$KG\" \\\n        -O \"4.bqsr/${name}.recal.table\" \\\n        -L \"$BED\"\n    gatk ApplyBQSR \\\n        -R \"$REF\" \\\n        -I \"3.align/${name}.markdup.bam\" \\\n        --bqsr-recal-file \"4.bqsr/${name}.recal.table\" \\\n        -O \"4.bqsr/${name}.recal.bam\" \\\n        -L \"$BED\"\n    samtools index \"4.bqsr/${name}.recal.bam\"\n    ) &\n    [ $(jobs -r | wc -l) -ge 2 ] && wait\ndone\nwait","Whole Exome Sequencing/05.somatic_mutation.sh":"REF=\"0.ref/Homo_sapiens_assembly38.fasta\"\nGERMLINE=\"0.ref/af-only-gnomad.hg38.vcf.gz\"\nPON=\"0.ref/1000g_pon.hg38.vcf.gz\"\nBED=\"0.ref/xgen_plus_spikein.GRCh38.bed\"   # WES capture BED：优先给公司要，次之下载UK Biobank提供的外显子BED\ncat tumor_normal_pairs.txt | while read tumor normal; do\n    (\n    # ========== 1. Mutect2 配对 call（原始 unfiltered VCF）==========\n    gatk Mutect2 \\\n        -R \"$REF\" \\\n        -I \"4.bqsr/${tumor}.recal.bam\" \\\n        -I \"4.bqsr/${normal}.recal.bam\" \\\n        -normal \"$normal\" \\\n        --germline-resource \"$GERMLINE\" \\\n        --panel-of-normals \"$PON\" \\\n        -L \"$BED\" \\\n        -O \"5.mutect2/${tumor}_vs_${normal}.vcf.gz\" \\\n        --f1r2-tar-gz \"5.mutect2/${tumor}_vs_${normal}.f1r2.tar.gz\"\n    # ========== 2. 读方向偏差模型（用于过滤 artifact）==========\n    gatk LearnReadOrientationModel \\\n        -I \"5.mutect2/${tumor}_vs_${normal}.f1r2.tar.gz\" \\\n        -O \"5.mutect2/${tumor}_vs_${normal}.read-orientation-model.tar.gz\"\n    # ========== 3. 计算污染度（tumor 和 normal 分别）==========\n    gatk GetPileupSummaries \\\n        -I \"4.bqsr/${tumor}.recal.bam\" \\\n        -V \"$GERMLINE\" \\\n        -L \"$BED\" \\\n        -O \"5.mutect2/${tumor}.pileups.table\"\n    gatk GetPileupSummaries \\\n        -I \"4.bqsr/${normal}.recal.bam\" \\\n        -V \"$GERMLINE\" \\\n        -L \"$BED\" \\\n        -O \"5.mutect2/${normal}.pileups.table\"\n    gatk CalculateContamination \\\n        -I \"5.mutect2/${tumor}.pileups.table\" \\","Whole Exome Sequencing/06.pass.vcf.sh":"#!/bin/bash\nBCF=~/WESequence-PRJNA960652/tools/bcftools-1.19/bcftools\ncat tumor_normal_pairs.txt | while read tumor normal; do\n    $BCF view -f PASS \\\n        \"5.mutect2/${tumor}_vs_${normal}.filtered.vcf.gz\" \\\n        -Oz -o \"6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz\"\n    $BCF index \"6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz\"\ndone","Whole Exome Sequencing/07.norm.vcf.sh":"BCF=~/WESequence-PRJNA960652/tools/bcftools-1.19/bcftools\ncat tumor_normal_pairs.txt | while read tumor normal; do\n    $BCF norm -m -any \\\n        -f 0.ref/Homo_sapiens_assembly38.fasta \\\n        \"6.somatic_pass/${tumor}_vs_${normal}.pass.vcf.gz\" \\\n        -Oz -o \"7.normalized/${tumor}_vs_${normal}.norm.vcf.gz\"\n    $BCF index \"7.normalized/${tumor}_vs_${normal}.norm.vcf.gz\"\ndone","Whole Exome Sequencing/08.Mutation_annotationVEP.sh":"VEP_CACHE=\"0.ref/vep_cache\"\nVEP_FASTA=\"0.ref/Homo_sapiens_assembly38.fasta\"\ncat tumor_normal_pairs.txt | while read tumor normal; do\n    vep \\\n        -i \"7.normalized/${tumor}_vs_${normal}.norm.vcf.gz\" \\\n        -o \"8.vep/${tumor}_vs_${normal}.vep.vcf.gz\" \\\n        --vcf --compress_output bgzip \\\n        --fork 4 \\\n        --species homo_sapiens \\\n        --assembly GRCh38 \\\n        --cache --dir_cache \"$VEP_CACHE\" \\\n        --fasta \"$VEP_FASTA\" \\\n        --symbol --biotype --canonical \\\n        --af --af_1kg --af_gnomad \\\n        --sift b --polyphen b \\\n        --pick\ndone","Whole Exome Sequencing/09.VCF_to_MAF.sh":"#!/bin/bash\ncat tumor_normal_pairs.txt | while read tumor normal; do\n    echo \"处理 ${tumor}_vs_${normal}\"\n    gunzip -c \"8.vep/${tumor}_vs_${normal}.vep.vcf.gz\" > tmp.vcf\n    vcf2maf.pl \\\n        --input-vcf tmp.vcf \\\n        --output-maf \"9.maf/${tumor}_vs_${normal}.maf\" \\\n        --tumor-id \"$tumor\" \\\n        --normal-id \"$normal\" \\\n        --ref-fasta 0.ref/Homo_sapiens_assembly38.fasta \\\n        --vep-path $(dirname $(which vep)) \\\n        --vep-data \"$VEP_CACHE\" \\\n        --ncbi-build GRCh38 \\\n        --inhibit-vep\n    rm tmp.vcf\ndone\nhead -1 9.maf/*.maf | head -1 > 9.maf/all_samples.maf\ntail -n +2 9.maf/*.maf >> 9.maf/all_samples.maf","Whole Exome Sequencing/10.CNVkit.sh":"#!/bin/bash\ntumors=$(cat tumor_normal_pairs.txt | awk '{print \"4.bqsr/\"$1\".recal.bam\"}' | tr '\\n' ' ')\nnormals=$(cat tumor_normal_pairs.txt | awk '{print \"4.bqsr/\"$2\".recal.bam\"}' | tr '\\n' ' ')\ncnvkit.py batch \\\n    $tumors \\\n    --normal $normals \\\n    --targets 0.ref/xgen_plus_spikein.GRCh38.bed \\\n    --fasta 0.ref/Homo_sapiens_assembly38.fasta \\\n    --output-reference 10.cnv/reference.cnn \\\n    --output-dir 10.cnv/ \\\n    -p 8\n# call CNV\nfor cns in 10.cnv/*.cns; do\n    base=$(basename \"$cns\" .cns)\n    cnvkit.py call \"$cns\" -y -m threshold -o \"10.cnv/${base}.call.cns\"\ndone","Whole Exome Sequencing/11.purity.sh":"#!/bin/bash\n# 11.purity.sh —— 肿瘤纯度与倍性（COBALT + AMBER）\nset -e\nREF=\"0.ref/Homo_sapiens_assembly38.fasta\"\nGC_PROFILE=\"0.ref/GC_profile.1000bp.38.cnp\"\nAMBER_LOCI=\"0.ref/amber/amber.38.loci.vcf.gz\"\nmkdir -p 13.purity/cobalt 13.purity/amber\ncommand -v cobalt >/dev/null 2>&1 || { echo \"❌ 未安装 cobalt\"; exit 1; }\ncommand -v amber >/dev/null 2>&1 || { echo \"❌ 未安装 amber\"; exit 1; }\n# 检查文件\n[ -f \"${GC_PROFILE}\" ] || { echo \"❌ GC profile 不存在\"; exit 1; }\n[ -f \"${AMBER_LOCI}\" ] || { echo \"❌ AMBER loci 不存在，请先生成\"; exit 1; }\ncat tumor_normal_pairs.txt | while read tumor normal; do\n    echo \"🧪 处理配对: ${tumor} vs ${normal}\"\n    # ========== COBALT ==========\n    cobalt \\\n        -Xmx16g \\\n        -ref_genome_version 38 \\\n        -ref_genome \"${REF}\" \\\n        -gc_profile \"${GC_PROFILE}\" \\\n        -reference \"${normal}\" \\\n        -reference_bam \"4.bqsr/${normal}.recal.bam\" \\\n        -tumor \"${tumor}\" \\\n        -tumor_bam \"4.bqsr/${tumor}.recal.bam\" \\\n        -output_dir \"13.purity/cobalt\" \\\n        -threads 8\n    # ========== AMBER ==========\n    amber \\\n        -Xmx16g \\\n        -ref_genome_version 38 \\\n        -ref_genome \"${REF}\" \\\n        -loci \"${AMBER_LOCI}\" \\\n        -reference \"${normal}\" \\\n        -reference_bam \"4.bqsr/${normal}.recal.bam\" \\\n        -tumor \"${tumor}\" \\\n        -tumor_bam \"4.bqsr/${tumor}.recal.bam\" \\\n        -output_dir \"13.purity/amber\" \\\n        -threads 8","Whole Exome Sequencing/12.msi.sh":"#!/bin/bash\n# 14.msi.sh —— 微卫星不稳定分析\nset -e\nBASE=\"$(pwd)\"\nREF=\"${BASE}/0.ref/Homo_sapiens_assembly38.fasta\"\nBED=\"${BASE}/0.ref/xgen_plus_spikein.GRCh38.bed\"\nMSI_SITES=\"${BASE}/0.ref/msi_sites\"          # ← 去掉 .list\nmkdir -p 14.msi\ncommand -v msisensor-pro >/dev/null 2>&1 || { echo \"❌ msisensor-pro 未安装\"; exit 1; }\n# 扫描（如果不存在）\nif [ ! -f \"${MSI_SITES}\" ]; then\n    echo \"🔧 扫描 MSI 位点...\"\n    msisensor-pro scan \\\n        -d \"${REF}\" \\\n        -o \"${BASE}/0.ref/msi_sites\"\n    echo \"✅ 位点扫描完成\"\nfi\n# 确认\n[ -f \"${MSI_SITES}\" ] || { echo \"❌ 位点文件未生成\"; exit 1; }\necho \"📄 位点文件: ${MSI_SITES} ($(du -h ${MSI_SITES} | cut -f1))\"\n# MSI 分析\ncat tumor_normal_pairs.txt | while read tumor normal; do\n    echo \"🧪 MSI 分析: ${tumor} vs ${normal}\"\n    msisensor-pro msi \\\n        -d \"${MSI_SITES}\" \\\n        -n \"4.bqsr/${normal}.recal.bam\" \\\n        -t \"4.bqsr/${tumor}.recal.bam\" \\\n        -o \"${BASE}/14.msi/${tumor}\" \\\n        -b \"${BED}\"\n    echo \"✅ ${tumor} MSI 分析完成\"\ndone\n# 汇总\necho -e \"Sample\\tMSI_Score\\tStatus\" > 14.msi/msi_summary.tsv\nfor f in 14.msi/*.msi; do\n    [ -f \"$f\" ] || continue\n    sample=$(basename \"$f\" .msi)\n    score=$(grep -i \"msi score\" \"$f\" | grep -oE '[0-9]+\\.?[0-9]*' | head -1)\n    [ -z \"${score}\" ] && score=\"NA\"\n    status=$(grep -i \"msi status\" \"$f\" | awk '{print $NF}')\n    [ -z \"${status}\" ] && status=\"NA\"\n    echo -e \"${sample}\\t${score}\\t${status}\" >> 14.msi/msi_summary.tsv\ndone","Whole Exome Sequencing/13.visualization.R":"#!/usr/bin/env Rscript\n#!/usr/bin/env Rscript\nlibrary(maftools)\nlibrary(ggplot2)\nlibrary(reshape2)\nlibrary(ComplexHeatmap)\nlibrary(circlize)\nlibrary(BSgenome.Hsapiens.UCSC.hg38)\ndir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)\n  tmb <- read.csv(\"11.functional_mutations/12.tmb_results.csv\")\n  msi <- read.table(\"14.msi/msi_summary.tsv\", header = TRUE, sep = \"\\t\", stringsAsFactors = FALSE)\n    df <- tryCatch(read.table(f, header = TRUE), error = function(e) NULL)","Whole Exome Sequencing/WES_code.txt":"mkdir 0.rawdata 0.ref 1.QC 2.clean_QC 3.align 4.bqsr 5.mutect2 6.somatic_pass 7.normalized 8.vep 9.maf 10.cnv tools\nmkdir -p 0.ref/hartwig\nmkdir 1.QC/fast_QC  1.QC/multi_QC\nmkdir 5.gatk/table\nmkdir 6.Germline_Mutations/gvcf/\nmkdir 7.Mutect2/annotation 7.Mutect2/maf\nmkdir -p 13.purity/amber 13.purity/cobalt\nfastqc ./0.rawdata/*.fastq.gz --outdir ./1.QC/fast_QC\nmultiqc ./1.QC/fast_QC/*.zip -o ./1.QC/multi_QC\nmultiqc 2.clean_QC/ -o 2.clean_QC -n multiqc_report\nsamtools faidx 0.ref/Homo_sapiens_assembly38.fasta\ngatk CreateSequenceDictionary -R 0.ref/Homo_sapiens_assembly38.fasta -O 0.ref/Homo_sapiens_assembly38.dict\n    samtools sort -@ 4 -m 2G -o \"3.align/${name}.sorted.bam\" -\n    gatk MarkDuplicates \\\n        -I \"3.align/${name}.sorted.bam\" \\\n        -O \"3.align/${name}.markdup.bam\" \\\n        -M \"3.align/${name}.markdup_metrics.txt\" \\\n        --REMOVE_DUPLICATES false\n    samtools index \"3.align/${name}.markdup.bam\"\ntabix -p vcf 0.ref/dbsnp_138.hg38.vcf.gz\ntabix -p vcf 0.ref/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz","Whole Exome Sequencing/c697f36d7c53458298f9ada2cd0c8456.webp":"[non-text asset, 53924 bytes; no source code to explain]","Whole Exome Sequencing/tumor_normal_pairs.txt":"SRR24267020 SRR24267006\nSRR24267024 SRR24267007","Whole Exome Sequencing/完整代码_暂未验证.txt":"#!/bin/bash\ncd ${WORKDIR}\nmkdir -p 0.rawdata 0.ref 1.QC/fast_QC 1.QC/multi_QC 2.clean_QC 3.align 4.bqsr 5.mutect2 6.somatic_pass 7.normalized 8.vep 9.maf 10.cnv 11.functional_mutations 12.driver_genes 13.purity/amber 13.purity...\nmkdir -p 0.ref/amber\ncd 0.ref\nsamtools faidx Homo_sapiens_assembly38.fasta\ngatk CreateSequenceDictionary -R Homo_sapiens_assembly38.fasta -O Homo_sapiens_assembly38.dict\ntabix -p vcf dbsnp_138.hg38.vcf.gz\ntabix -p vcf Mills_and_1000G_gold_standard.indels.hg38.vcf.gz\ntabix -p vcf 1000G_phase1.snps.high_confidence.hg38.vcf.gz\ntabix -p vcf amber/amber.38.loci.vcf.gz\nfastqc ./0.rawdata/*.fastq.gz --outdir ./1.QC/fast_QC\nmultiqc ./1.QC/fast_QC/*.zip -o ./1.QC/multi_QC\nmultiqc 2.clean_QC/ -o 2.clean_QC -n multiqc_report\n########## Step 3: BWA + MarkDuplicates + HS Metrics ##########\n    samtools sort -@ ${THREADS} -m 2G -o \"3.align/${name}.sorted.bam\" -\n    gatk MarkDuplicates \\\n        -I \"3.align/${name}.sorted.bam\" \\\n        -O \"3.align/${name}.markdup.bam\" \\\n        -M \"3.align/${name}.markdup_metrics.txt\" \\\n        --REMOVE_DUPLICATES false","scRNA_10xGenomics/0.cellranger.sh":"for i in $(cat SRR_Acc_List.txt); do\n   wget -c \"https://sra-pub-run-odp.s3.amazonaws.com/sra/${i}/${i}\";\ndone\nfor i in $(cat SRR_Acc_List.txt)\ndo\n  echo \"Processing $i\"\n  fasterq-dump --split-files --include-technical -e 15 -p \"$i\"\n  gzip \"${i}\"_*.fastq\ndone\ncat  SRR_Acc_List.txt | while read i\ndo\nmv ${i}_1*.gz ${i}_S1_L001_I1_001.fastq.gz\nmv ${i}_2*.gz ${i}_S1_L001_R1_001.fastq.gz\nmv ${i}_3*.gz ${i}_S1_L001_R2_001.fastq.gz\ndone\ncat  SRR_Acc_List.txt | while read i\ndo\nmv ${i}_1*.gz ${i}_S1_L001_R1_001.fastq.gz\nmv ${i}_2*.gz ${i}_S1_L001_R2_001.fastq.gz\ndone\ncat SRR_Acc_List.txt | while read id\ndo\n  cellranger count \\\n    --id=$id \\\n    --transcriptome=/opt/Biosoft/refdata-gex-GRCh38-2020-A \\\n    --fastqs=/home/NC2/ \\\n    --sample=$id \\\n    --localcores=16 \\\n    --localmem=64\ndone\n#同一样本：同一文库分 多 次上机\nls SRR*_S1_L001_R1_001.fastq.gz | sed 's/_S1_L001_R1_001.fastq.gz//' | sort > SRR_Acc_List.txt\ncat SRR_Acc_List.txt\nwhile read s; do\n    cat ${s}_S1_L001_R1_001.fastq.gz\ndone < SRR_Acc_List.txt > NC2_S1_L001_R1_001.fastq.gz\nwhile read s; do\n    cat ${s}_S1_L001_R2_001.fastq.gz\ndone < SRR_Acc_List.txt > NC2_S1_L001_R2_001.fastq.gz\ncat SRR8363262_S1_L001_R1_001.fastq.gz \\\n    SRR8363263_S1_L001_R1_001.fastq.gz \\\n    SRR8363264_S1_L001_R1_001.fastq.gz \\\n    SRR8363265_S1_L001_R1_001.fastq.gz \\\n    > NC1_S1_L001_R1_001.fastq.gz\ncat SRR8363262_S1_L001_R2_001.fastq.gz \\","scRNA_10xGenomics/01.Reference/1.scRNA_analyse-V1.R":"# Single-cell RNA-seq data analysis pipeline\n#mkdir 01.raw 02.sc_analyse 04.DEGs\n#define samples and condition\n# ============================================read h5 files\nlibrary(Seurat)\nlibrary(dplyr)\nlibrary(Matrix)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(DoubletFinder)\nlibrary(harmony)\nlibrary(DropletUtils)\nlibrary(hdf5r)\nseurat_list <- list()\n  seurat_obj <- CreateSeuratObject(\n  seurat_obj$sample <- sample_id\n  seurat_obj$condition <- condition\n  seurat_obj$group <- factor(condition, levels = c(\"Control\", \"Acute_Myocardial_Infarction\"))\n  seurat_list[[sample_id]] <- seurat_obj\n  cat(paste(\"Processed:\", sample_id, \"-\", condition, \"- Cells:\", ncol(seurat_obj), \"\\n\"))\ncombined_seurat <- merge(\n  seurat_list[[1]],\n  y = seurat_list[-1],\n  add.cell.ids = names(seurat_list),\nprint(combined_seurat)\n# 1. 读取数据并创建Seurat对象\n  seurat_obj$group <- factor(condition, levels = c(\"Control\", \"Ischemia\"))\n  seurat_obj$sample    <- sample_id\n  seurat_obj$condition <- cond\n  seurat_obj$group     <- factor(cond, levels = c(\"sham\", \"BRKT_1week\", \"BRKT_3months\"))","scRNA_10xGenomics/01.Reference/1.scRNA_analyse-V2.R":"#主要进行两分组分析，附带SingleR和手动细胞注释，先整合再分析，可用\nlibrary(Seurat)\nlibrary(dplyr)\nlibrary(Matrix)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(DoubletFinder)\nlibrary(harmony)\nlibrary(DropletUtils)\nlibrary(hdf5r)\nseurat_list <- list()\n  seurat_obj <- CreateSeuratObject(\n  seurat_obj$sample <- sample_id\n  seurat_obj$condition <- condition\n  seurat_obj$group <- factor(condition, levels = c(\"Control\", \"Acute_Myocardial_Infarction\"))\n  seurat_list[[sample_id]] <- seurat_obj\n  cat(paste(\"Processed:\", sample_id, \"-\", condition, \"- Cells:\", ncol(seurat_obj), \"\\n\"))\ncombined_seurat <- merge(\n  seurat_list[[1]],\n  y = seurat_list[-1],\n  add.cell.ids = names(seurat_list),\nprint(combined_seurat)\n# 1. 读取数据并创建Seurat对象\n  seurat_obj$group <- factor(condition, levels = c(\"Control\", \"Ischemia\"))\n  seurat_obj$sample    <- sample_id\n  seurat_obj$condition <- cond\n  seurat_obj$group     <- factor(cond, levels = c(\"sham\", \"BRKT_1week\", \"BRKT_3months\"))\ncombined_seurat[[\"percent.mt\"]] <- PercentageFeatureSet(\n  combined_seurat,\ncombined_seurat[[\"percent.rb\"]] <- PercentageFeatureSet(\ncombined_seurat <- subset(","scRNA_10xGenomics/01.Reference/1.scRNA_analyse-V3.R":"# ============================================\n# 单细胞RNA-seq数据分析流程\n#mkdir 01.raw 02.sc_analyse 04.DEGs\n#定义samples，condition\n#综合性分析：先分别创建seurat再整合\n# ============================================\nlibrary(Seurat)\nlibrary(dplyr)\nlibrary(Matrix)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(DoubletFinder)\nlibrary(harmony)\nlibrary(clustree)\nseurat_list <- list()\n  obj <- CreateSeuratObject(counts, project = sample_id,\n  obj <- NormalizeData(obj, normalization.method = \"LogNormalize\", scale.factor = 10000)\n  obj <- FindVariableFeatures(obj, selection.method = \"vst\", nfeatures = 2000)\n  obj <- ScaleData(obj, features = rownames(obj))\n  obj <- RunPCA(obj, features = VariableFeatures(obj), npcs = 30)\n  seurat_list[[sample_id]] <- obj\ncombined_seurat <- merge(seurat_list[[1]], y = seurat_list[-1],\n                         add.cell.ids = names(seurat_list),\ncombined_seurat$group <- factor(combined_seurat$condition,\nprint(VlnPlot(combined_seurat,\np1 <- FeatureScatter(combined_seurat, \"nCount_RNA\", \"nFeature_RNA\",\np2 <- FeatureScatter(combined_seurat, \"nCount_RNA\", \"percent.mt\",","scRNA_10xGenomics/05.Pseudotime analysis/5.Slingshot.R":"suppressPackageStartupMessages({\n  library(Seurat)\n  library(slingshot)\n  library(SingleCellExperiment)\n  library(tidyverse)\n  library(scater)\n  library(patchwork)\n  library(RColorBrewer)\n  library(ggplot2)\n})\ndir.create(\"07.slingshot\", showWarnings = FALSE)\nseurat_obj <- readRDS(\"FB-Anno-1-reannotated_with_condition_final.rds\")\nseurat_obj <- subset(seurat_obj, subset = condition %in% c(\"1_NRM\", \"2_RM-5d\", \"3_M2W\", \"4_M6W\"))\nseurat_obj <- subset(seurat_obj, subset = cell_type %in% c(\"POSTN⁺ FB\", \"D-POSTN⁺ FB\", \"POSTN⁺ COL2A1⁺ FB\"))\nsce <- as.SingleCellExperiment(seurat_obj, assay = \"RNA\")\nsce <- slingshot(sce,\n                 clusterLabels = \"cell_type\",\n                 reducedDim = \"UMAP\",\n                 start.clus = \"POSTN⁺ FB\")\npt <- slingPseudotime(sce)\npt_median <- apply(pt, 1, median, na.rm = TRUE)\nsce$slingshot_pseudotime <- pt_median\np1 <- plotPCA(sce, colour_by = \"cell_type\") +\n  ggtitle(\"PCA by Cell Type\")\np2 <- plotUMAP(sce, colour_by = \"cell_type\") +\n  ggtitle(\"UMAP by Cell Type\")\numap_coords <- reducedDim(sce, \"UMAP\")\ncurves <- slingCurves(sce, as.df = TRUE)\ndf_umap <- data.frame(umap_coords) %>%\n  setNames(c(\"UMAP_1\", \"UMAP_2\")) %>%\n  mutate(CellType = sce$cell_type,\n         Pseudotime = sce$slingshot_pseudotime)\np3 <- ggplot(df_umap, aes(x = UMAP_1, y = UMAP_2, color = CellType)) +\n  geom_point(size = 1, alpha = 0.8) +","scRNA_10xGenomics/1.scRNA_analyse-V4_rcellmarker.R":"# ============================================\n# 单细胞RNA-seq数据分析流程\n#mkdir 01.raw 02.sc_analyse 04.DEGs\n#定义samples，condition\n# ============================================\nlibrary(Seurat)\nlibrary(dplyr)\nlibrary(Matrix)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(DoubletFinder)\nlibrary(harmony)\nlibrary(clustree)\nseurat_list <- list()\n  obj <- CreateSeuratObject(counts, project = sample_id,\n  obj <- NormalizeData(obj, normalization.method = \"LogNormalize\", scale.factor = 10000)\n  obj <- FindVariableFeatures(obj, selection.method = \"vst\", nfeatures = 2000)\n  obj <- ScaleData(obj, features = rownames(obj))\n  obj <- RunPCA(obj, features = VariableFeatures(obj), npcs = 30)\n  seurat_list[[sample_id]] <- obj\ncombined_seurat <- merge(seurat_list[[1]], y = seurat_list[-1],\n                         add.cell.ids = names(seurat_list),\ncombined_seurat$group <- factor(combined_seurat$condition,\nprint(VlnPlot(combined_seurat,\np1 <- FeatureScatter(combined_seurat, \"nCount_RNA\", \"nFeature_RNA\",\np2 <- FeatureScatter(combined_seurat, \"nCount_RNA\", \"percent.mt\",","scRNA_10xGenomics/1.scRNA_analyse-V4_rcellmarker_NoHarmoney.R":"# ============================================\n# 单细胞RNA-seq数据分析流程\n#mkdir 01.raw 02.sc_analyse 04.DEGs\n#定义samples，condition\n# ============================================\nlibrary(Seurat)\nlibrary(dplyr)\nlibrary(Matrix)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(DoubletFinder)\nlibrary(clustree)\nseurat_list <- list()\n  obj <- CreateSeuratObject(counts, project = sample_id,\n  obj <- NormalizeData(obj, normalization.method = \"LogNormalize\", scale.factor = 10000)\n  obj <- FindVariableFeatures(obj, selection.method = \"vst\", nfeatures = 2000)\n  obj <- ScaleData(obj, features = rownames(obj))\n  obj <- RunPCA(obj, features = VariableFeatures(obj), npcs = 30)\n  seurat_list[[sample_id]] <- obj\ncombined_seurat <- merge(seurat_list[[1]], y = seurat_list[-1],\n                         add.cell.ids = names(seurat_list),\ncombined_seurat$group <- factor(combined_seurat$condition,\nprint(VlnPlot(combined_seurat,\np1 <- FeatureScatter(combined_seurat, \"nCount_RNA\", \"nFeature_RNA\",\np2 <- FeatureScatter(combined_seurat, \"nCount_RNA\", \"percent.mt\",\ncombined_seurat <- NormalizeData(combined_seurat)","scRNA_10xGenomics/10.scTenifoldKnock.R":"library(dplyr)\nlibrary(Seurat)\nlibrary(scTenifoldKnk)\nlibrary(ggplot2)\nlibrary(ggrepel)\npbmc3k <- readRDS(\"scRNA_seurat_v3_cell_type_rcellmarker.rds\")\npbmc3k <- subset(pbmc3k, subset = condition == \"PDAC\")\npbmc3k <- subset(pbmc3k, subset = cell_type == \"Macrophage\")\ncountMatrix <- GetAssayData(pbmc3k, layer =\"counts\")\ndim(countMatrix)\nresult <- scTenifoldKnk(\n  countMatrix = countMatrix,\n  gKO = 'FLNA',\n  qc_maxMTratio = 0.1,    # 替代 qc_mtThreshold\n  qc_minLibSize = 1000,   # 替代 qc_minLSize\n  nc_nNet = 10,\n  nc_nCells = 500,\n  nc_nComp = 3,\n  dr_directionRegressLibSize = TRUE\n)\nhead(result$diffRegulation)\nwrite.csv(result$diffRegulation, file = \"07.scTenifoldKnk_Results_FLNA/FLNA_KO_diffRegulation.csv\")\nsaveRDS(result,\"07.scTenifoldKnk_Results_FLNA/scTenifoldKnk_FLNA_KO_results.rds\")\ntop_genes <- result$diffRegulation %>%\n  arrange(desc(abs(FC))) %>%\n  head(20)\noutput_dir <- \"07.scTenifoldKnk_Results_FLNA\"\nif (!dir.exists(output_dir)) {\n  dir.create(output_dir)\n}\npdf(file.path(output_dir, \"01_FLNA_KO_volcano.pdf\"), width = 8, height = 6)\nvolcano_df <- result$diffRegulation\nvolcano_df$Significance <- ifelse(volcano_df$p.value < 0.05 & abs(volcano_df$FC) > 1, \"Significant\", \"Not Significant\")\nvolcano_df$Label <- ifelse(volcano_df$gene %in% top_genes$gene, volcano_df$gene, \"\")\nggplot(volcano_df, aes(x = FC, y = -log10(p.value), color = Significance)) +","scRNA_10xGenomics/11.DEG_GSEA_Rat.R":"library(clusterProfiler)\nlibrary(org.Rn.eg.db)\nlibrary(enrichplot)\nlibrary(dplyr)\nlibrary(ggplot2)\nlibrary(stringr)\ndir.create(\"GSEA_results/PDF\", showWarnings = FALSE, recursive = TRUE)\ndir.create(\"GSEA_results/PDF/MAPK\", showWarnings = FALSE, recursive = TRUE)\nwrap_desc <- function(x, width = 45) str_wrap(x, width = width)\nsave_plot <- function(p, file, width, height) {\n  }, error = function(e) {\nplot_dotplot <- function(obj, sample_name, prefix) {\nplot_ridge <- function(obj, sample_name, prefix) {\nplot_gsea_multi <- function(obj, sample_name, prefix, top_n = 6) {\n                 pvalue_table = TRUE, base_size = 11,\n                 pvalue_table_columns = c(\"NES\", \"p.adjust\"))\nplot_one_pathway <- function(obj, desc, sample_name, prefix, out_dir) {\nplot_pathways_ordered <- function(gse_obj, sample_name, out_prefix = \"KEGG\", top_n = 10) {\n  df <- read.csv(f)\n  if (!all(c(\"gene\", \"avg_log2FC\") %in% colnames(df))) { message(\"  missing columns\"); next }\n  stat <- df[[\"avg_log2FC\"]]; names(stat) <- df[[\"gene\"]]\n          minGSSize = 10, maxGSSize = 500, pvalueCutoff = 0.05,","scRNA_10xGenomics/1_2.celltype_anno_manual-SingleR.R":"# ============================================\n# 单细胞RNA-seq数据再注释\n# ============================================\nlibrary(Seurat)\nlibrary(dplyr)\nlibrary(Matrix)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(DoubletFinder)\nlibrary(harmony)\nlibrary(clustree)\ncombined_seurat <- readRDS(\"scRNA_seurat_v1.rds\")\nIdents(combined_seurat) <- \"RNA_snn_res.0.6\"\nn_clusters  <- length(unique(combined_seurat$RNA_snn_res.0.6))\ncombined_seurat$cell_type <- cluster_annotation$cell_type[\n  match(combined_seurat$RNA_snn_res.0.6, cluster_annotation$cluster)\nsaveRDS(combined_seurat, \"scRNA_seurat_v3_cell_type_manual.rds\")\np1 <- DimPlot(combined_seurat, reduction = \"umap\",\np2 <- DimPlot(combined_seurat, reduction = \"tsne\",\np3 <- DimPlot(combined_seurat, reduction = \"umap\",\np4 <- DimPlot(combined_seurat, reduction = \"tsne\",\np5 <- DimPlot(combined_seurat, reduction = \"umap\",\np6 <- DimPlot(combined_seurat, reduction = \"tsne\",\ncell_stats <- table(combined_seurat$sample, combined_seurat$condition)\nwrite.csv(cell_stats, \"02.sc_analyse/15_cell_count_stats.csv\")\n#############################################SingleR","scRNA_10xGenomics/2.scRNA_basic.R":"# ============================================================\n# scRNA-seq 基础可视化 (纯净版)\n# 输入: scRNA_seurat_v3_celltype.rds (已完成聚类注释)\n# 分组: cell_type (细胞类型); condition (样本/分组)\n# 输出: 03.basic_pic/ 目录下 15 张科研级图表\n# ============================================================\n  library(Seurat)\n  library(ggplot2)\n  library(dplyr)\n  library(tidyr)\n  library(ggrepel)\n  library(patchwork)\n  library(RColorBrewer)\n  library(viridis)\n  library(cowplot)\n  library(pheatmap)\n  library(scRNAtoolVis)\ndir.create(outdir, showWarnings = FALSE, recursive = TRUE)\ncombined_seurat <- readRDS(\"scRNA_seurat_v3_cell_type_rcellmarker.rds\")\n  \"cell_type\" %in% colnames(combined_seurat@meta.data),\n  \"condition\" %in% colnames(combined_seurat@meta.data),\n  \"RNA\" %in% Assays(combined_seurat)\ncombined_seurat$cell_type <- as.character(combined_seurat$cell_type)\ncombined_seurat$condition <- factor(\n  combined_seurat$condition,\nIdents(combined_seurat) <- \"cell_type\"\ncell_types <- sort(unique(na.omit(combined_seurat$cell_type)))\nconditions <- levels(droplevels(combined_seurat$condition))","scRNA_10xGenomics/3.scRNA_DEGs_group.R":"#只需修改样本分组即可，依次从后往前比较：c(\"sham\", \"BRKT_1week\", \"BRKT_3months\")\n######################################################细胞在样本间的差异表达基因分析\nlibrary(Seurat)\nlibrary(dplyr)\nlibrary(tibble)\nobj <- readRDS(\"scRNA_seurat_v3_cell_type_rcellmarker.rds\")\ndir.create(outdir, showWarnings = FALSE, recursive = TRUE)\n      logfc.threshold = 0,\n          avg_log2FC > 0 & p_val_adj < 0.05 ~ \"Up\",\n          avg_log2FC < 0 & p_val_adj < 0.05 ~ \"Down\",\n    write.csv(\nlibrary(ggplot2)\nlibrary(tidyr)\nlibrary(patchwork)\n  deg_all <- read.csv(\ndir.create(plot_dir, showWarnings = FALSE, recursive = TRUE)\nlibrary(RColorBrewer)\nlibrary(viridis)\ndir.create(\"04.DEGs\", showWarnings = FALSE, recursive = TRUE)","scRNA_10xGenomics/3_2.scRNA_DEGs_buding.R":"#只分析选定细胞类型中的DEGs。同样，修改样本分组即可，依次从后往前比较：c(\"sham\", \"BRKT_1week\", \"BRKT_3months\")\n######################################################细胞在样本间的差异表达基因分析\nlibrary(Seurat)\nlibrary(dplyr)\nlibrary(tibble)\nobj <- readRDS(\"scRNA_seurat_v3_cell_type_rcellmarker.rds\")\ndir.create(outdir, showWarnings = FALSE, recursive = TRUE)\n      logfc.threshold = 0,\n          avg_log2FC > 0 & p_val_adj < 0.05 ~ \"Up\",\n          avg_log2FC < 0 & p_val_adj < 0.05 ~ \"Down\",\n    write.csv(\nlibrary(ggplot2)\nlibrary(tidyr)\nlibrary(patchwork)\n  deg_all <- read.csv(\ndir.create(plot_dir, showWarnings = FALSE, recursive = TRUE)","scRNA_10xGenomics/4.CellChat_human-M.R":"library(CellChat)\nlibrary(Matrix)\nlibrary(qs)\nlibrary(Seurat)\nlibrary(patchwork)\nlibrary(BiocParallel)\nscRNA <-readRDS('scRNA_seurat_v3_cell_type_rcellmarker.rds')\nnum.link <- sapply(object.list, function(x) {rowSums(x@net$count) + colSums(x@net$count)-diag(x@net$count)})\nnet.up <- subsetCommunication(cellchat_merge, net = net, datasets = \"ADJ\",ligand.logFC = 0.05, receptor.logFC = NULL)\nnet.down <- subsetCommunication(cellchat_merge, net = net, datasets = \"PDAC\",ligand.logFC = -0.05, receptor.logFC = NULL)\nwrite.csv(net.up,  file = \"05.cellchat/cellchat_up_interactions.csv\",  row.names = FALSE)\nwrite.csv(net.down,file = \"05.cellchat/cellchat_down_interactions.csv\",row.names = FALSE)\nlibrary(wordcloud)\ndir.create(\"05.cellchat_2_RM-5d/1.select_chatcells\")","scRNA_10xGenomics/4.CellChat_mouse-M.R":"library(CellChat)\nlibrary(Matrix)\nlibrary(qs)\nlibrary(Seurat)\nlibrary(patchwork)\nlibrary(BiocParallel)\nscRNA <-readRDS('scRNA_seurat_v3_cell_type_rcellmarker.rds')\nnum.link <- sapply(object.list, function(x) {rowSums(x@net$count) + colSums(x@net$count)-diag(x@net$count)})\nnet.up <- subsetCommunication(cellchat_merge, net = net, datasets = \"ADJ\",ligand.logFC = 0.05, receptor.logFC = NULL)\nnet.down <- subsetCommunication(cellchat_merge, net = net, datasets = \"PDAC\",ligand.logFC = -0.05, receptor.logFC = NULL)\nwrite.csv(net.up,  file = \"05.cellchat/cellchat_up_interactions.csv\",  row.names = FALSE)\nwrite.csv(net.down,file = \"05.cellchat/cellchat_down_interactions.csv\",row.names = FALSE)\nlibrary(wordcloud)\ndir.create(\"05.cellchat_2_RM-5d/1.select_chatcells\")","scRNA_10xGenomics/4.CellChat_otherSpecies-S.R":"#(1)物种的同源转化\n#(2)修改样本分组condition和细胞分组cell_type\n##########################\nlibrary(CellChat)\nlibrary(Matrix)\nlibrary(Seurat)\nlibrary(patchwork)\nlibrary(BiocParallel)\nlibrary(dplyr)\nlibrary(gprofiler2)\nlibrary(ComplexHeatmap)\nlibrary(wordcloud)\nscRNA <- readRDS(\"scRNAseq_reclustered.rds\")\n  mthreshold      = 1,\ndir.create(\"05.cellchat_Experiment\", showWarnings = FALSE)\n  }, error = function(e) {\nwrite.csv(df.net,  \"05.cellchat_Experiment/cellchat_net_interactions.csv\", row.names = FALSE)\nwrite.csv(df.netp, \"05.cellchat_Experiment/cellchat_net_pathways.csv\",     row.names = FALSE)\nsaveRDS(cellchat, \"05.cellchat_Experiment/cellchat_Experiment.rds\")\ndir.create(\"05.cellchat_2_RM-5d/1.select_chatcells\")","scRNA_10xGenomics/5.monocle3_human_allCells.R":"#先验知识\n#remotes::install_github('satijalab/seurat-wrappers')\nlibrary(Seurat)\nlibrary(monocle3)\nlibrary(SeuratWrappers)\nlibrary(ggplot2)\nlibrary(dplyr)\ndir.create(\"06.monocle3\", showWarnings = FALSE, recursive = TRUE)\nseurat_obj <- readRDS(\"FB-Anno-1-reannotated_with_condition_final.rds\")\nseurat_obj <- subset(seurat_obj, subset = condition == c(\"1_NRM\", \"2_RM-5d\", \"3_M2W\", \"4_M6W\"))\ncds <- as.cell_data_set(seurat_obj)\ncds@rowRanges@elementMetadata@listData[[\"gene_short_name\"]] <- rownames(seurat_obj[[\"RNA\"]])\nsaveRDS(cds, \"06.monocle3/PDAC_cds_monocle3.rds\")","scRNA_10xGenomics/5.monocle3_selectCell-gene.R":"library(Seurat)\nlibrary(monocle3)\nlibrary(SeuratWrappers)\nlibrary(ggplot2)\nlibrary(dplyr)\nlibrary(Matrix)\ndir.create(\"06.SMC_trajectory\", showWarnings = FALSE, recursive = TRUE)\nobj <- readRDS(\"scRNA_seurat_v3_cell_type_rcellmarker.rds\")\nget_contractile_root <- function(cds, marker_genes = c(\"Actg2\", \"Myh11\", \"Tagln\")) {\nwrite.csv(\nwrite.csv(sig_genes, \"06.SMC_trajectory/05.trajectory_associated_genes.csv\", row.names = FALSE)\nsaveRDS(cds, \"06.SMC_trajectory/cds_final.rds\")","scRNA_10xGenomics/6.sc_enrichment_analysis.R":"  library(dplyr)\n  library(clusterProfiler)\n  library(org.Rn.eg.db)\n  library(ggplot2)\n  library(stringr)\n  dir.create(file.path(outdir, d), recursive = TRUE, showWarnings = FALSE)\nsafe_name <- function(x) {\nmap_genes <- function(genes) {\n  deg <- read.csv(f, check.names = FALSE, stringsAsFactors = FALSE)\n  write.csv(\n  mapped <- tryCatch(map_genes(genes), error = function(e) NULL)\n      pvalueCutoff = 1,\n      qvalueCutoff = 1,\n    error = function(e) NULL\n        function(z) as.numeric(z[1]) / as.numeric(z[2]),\n      qvalueCutoff = 1\n      error = function(e) kegg\nlibrary(ClusterGVis)\nlibrary(Seurat)\nlibrary(jjAnno)\ndir.create(\"06.sc_enrichment_analysis\", showWarnings = FALSE)\npbmc <- readRDS(\"scRNA_seurat_v3_cell_type_rcellmarker.rds\")\npbmc.markers.all <- read.csv('03.basic_pic/10_cluster_markers_cell_type.csv')\n    dplyr::top_n(n = 20, wt = avg_log2FC) %>%\n                          pvalueCutoff = 0.5,\n             pvalueCutoff  = 0.5,\n             qvalueCutoff  = 0.5,\nwrite.csv(enrich_full,","scRNA_10xGenomics/7.selectCell_view_genes.R":"library(Seurat)\nlibrary(dplyr)\nlibrary(tibble)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(RColorBrewer)\nlibrary(viridis)\nobj <- readRDS(\"scRNA_seurat_v3_cell_type_rcellmarker.rds\")\ndir.create(\"05.SMC_genes\", showWarnings = FALSE, recursive = TRUE)\nwrite.csv(as.data.frame(avg_expr), \"05.SMC_genes/04.AverageExpression_SMC_by_condition.csv\")\nwrite.csv(pct_expr, \"05.SMC_genes/05.PctExpression_SMC_by_condition.csv\", row.names = FALSE)","scRNA_10xGenomics/8.selectCell_reCluster.R":"library(Seurat)\nlibrary(dplyr)\nlibrary(ggplot2)\nlibrary(patchwork)\nlibrary(RColorBrewer)\ndir.create(\"07.SMC_subclusters\", showWarnings = FALSE, recursive = TRUE)\nobj <- readRDS(\"scRNA_seurat_v3_cell_type_rcellmarker.rds\")\nsmc <- NormalizeData(smc, verbose = FALSE)\nsmc <- FindVariableFeatures(smc, selection.method = \"vst\", nfeatures = 2000, verbose = FALSE)\nsmc <- ScaleData(smc, verbose = FALSE)\nsmc <- RunPCA(smc, npcs = 30, verbose = FALSE)\nsmc <- FindNeighbors(smc, dims = 1:10, verbose = FALSE)\nsmc <- FindClusters(smc, resolution = 0.18, verbose = FALSE)\nprint(table(smc$seurat_clusters))\nsmc <- RunUMAP(smc, dims = 1:10, verbose = FALSE)\n  logfc.threshold = 0.25,\nwrite.csv(markers, \"07.SMC_subclusters/03.FindAllMarkers.csv\", row.names = FALSE)\n  slice_max(n = 10, order_by = avg_log2FC)\nwrite.csv(top10, \"07.SMC_subclusters/04.Top10_markers.csv\", row.names = FALSE)\nsaveRDS(smc, \"07.SMC_subclusters/smc_subclustered.rds\")\np_dot <- DotPlot(smc, features = genes_check, group.by = \"seurat_clusters\") +","scRNA_10xGenomics/9.selectCell_reCluster_monocle3.R":"library(Seurat)\nlibrary(monocle3)\nlibrary(SeuratWrappers)\nlibrary(ggplot2)\nlibrary(dplyr)\nlibrary(Matrix)\ndir.create(\"07.SMC_subclusters_trajectory\", showWarnings = FALSE, recursive = TRUE)\nsmc <- readRDS(\"07.SMC_subclusters/smc_subclustered.rds\")\nprint(table(smc$seurat_clusters))\nIdents(smc) <- \"seurat_clusters\"\n  color_cells_by = \"seurat_clusters\",\nget_contractile_root <- function(cds, marker_genes = c(\"Actg2\", \"Myh11\", \"Tagln\")) {\nwrite.csv(\n    subcluster = cds$seurat_clusters\nwrite.csv(sig_genes, \"07.SMC_subclusters_trajectory/05.trajectory_associated_genes.csv\", row.names = FALSE)\nsaveRDS(cds, \"07.SMC_subclusters_trajectory/cds_final.rds\")","scRNA_10xGenomics/DataDownload/10xGenomics_feature_check.txt":"######################################################################\n分批送测时，EnsemblID转化symbleID可能会出现多个名称\nA68_features.tsv  A74_features.tsv  A91_features.tsv  A93_features.tsv  B8889_features.tsv\nA72_features.tsv  A90_features.tsv  A92_features.tsv  A95_features.tsv\n######################################################################\n# 生成 \"EnsemblID \\t symbol \\t 文件名\" 的长表\nfor f in *_features.tsv; do\n  awk -v name=\"$f\" 'BEGIN{FS=OFS=\"\\t\"} {print $1, $2, name}' \"$f\"\ndone > all_features_long.tsv\n# 找出同一 Ensembl ID 对应多个 symbol 的情况\ncut -f1,2 all_features_long.tsv | sort -u | cut -f1 | uniq -d > conflict_ids.txt\n# 查看这些冲突 ID 的详细情况\ngrep -Ff conflict_ids.txt all_features_long.tsv | sort -k1,1 -k2,2 | head -50\n# 统计冲突 ID 数量\nwc -l conflict_ids.txt\ngrep -Ff conflict_ids.txt all_features_long.tsv | sort -k1,1 -k2,2 > conflict_detail.tsv","scRNA_10xGenomics/DataDownload/data_download.txt":"###########################联川数据下载：参考说明文档下载软件\n#https://www.omicstudio.cn/home\n#run 416837167@qq.com Aa123456!\npkill -9 -f obs_service; run 416837167@qq.com Aa123456!\n#下载raw data和MD5，完成后核验完整性\ndownload 'LC-X20260423056-单细胞转录组(10x 3’)-云平台分析-illumina测序-GEM-X试剂/2026-09-11_12:53:13/Summary.tar.gz' '/data/sc/0.download/cellranger'\ndownload 'LC-X20260423056-单细胞转录组(10x 3’)-云平台分析-illumina测序-GEM-X试剂/2026-09-11_12:53:13/Summary.tar.gz.md5' '/data/sc/0.download/cellranger'\nmd5sum -c Summary.tar.gz.md5\ntar -zxf Summary.tar.gz","scRNA_10xGenomics/Drug_prediction/1.beyondcell.txt":"library(\"beyondcell\")\nlibrary(\"Seurat\")\nlibrary(\"ggplot2\")\nsc <- readRDS(path_to_sc)\nwrite.csv(bc@ranks$sample, \"1.ranks_sample.csv\")\nwrite.csv(bc@ranks$bc_clusters_res.0.2, \"2.ranks_bc_clusters.csv\")\nsaveRDS(sc, \"ST_beyondcell.rds\")\nlibrary(\"patchwork\")","scRNA_10xGenomics/RCellMarker cell annotation scoring.docx":"[non-text asset, 12706 bytes; no source code to explain]"};
+
+const CATEGORIES = [
+  { key: "scRNA_10xGenomics", zh: "单细胞 RNA 测序", en: "scRNA-seq", color: "#2b6cb0" },
+  { key: "RNAseq", zh: "批量 RNA 测序", en: "RNA-seq", color: "#1b9e8a" },
+  { key: "Whole Exome Sequencing", zh: "全外显子测序", en: "WES", color: "#7b5ea7" },
+  { key: "TCGA", zh: "TCGA 数据挖掘", en: "TCGA", color: "#d9822b" },
+  { key: "Spatial Transcriptomics", zh: "空间转录组", en: "Spatial", color: "#3f9142" },
+  { key: "Common analysis", zh: "通用分析", en: "Common", color: "#c0453e" },
+  { key: "Alternative Splicing", zh: "可变剪接", en: "Splicing", color: "#4a7ba7" },
+  { key: "Pymol", zh: "对接与动力学", en: "Docking / MD", color: "#a64b7c" },
+  { key: "Download_tools", zh: "下载工具", en: "Download tools", color: "#5b6b7b" },
+  { key: "root", zh: "根目录", en: "Root", color: "#7a8288" }
+];
+
+const I18N = {
+  zh: {
+    siteTitle: "生物信息学脚本库",
+    siteSubtitle: "Code Management with AI",
+    themeToggle: "切换明暗主题",
+    filesTitle: "🗂️ 代码文件",
+    chatTitle: "💬 脚本问答",
+    clearChat: "清空记录",
+    searchPh: "搜索文件名或路径…",
+    inputPh: "输入关于脚本、分析流程或生物信息学的问题…",
+    send: "发送",
+    sortLabel: "排序",
+    sortSizeDesc: "大小 ↓",
+    sortSizeAsc: "大小 ↑",
+    aboutTitle: "关于本仓库",
+    aboutText: "本仓库汇集可复用的生物信息学分析脚本，覆盖单细胞与批量转录组、全外显子测序、TCGA 数据挖掘、空间转录组、可变剪接，以及分子对接与分子动力学模拟。脚本以模板为主，请结合自身数据与计算环境核对路径、参数和软件版本后使用。",
+    examplesTitle: "示例问题（点击填入）",
+    examples: [
+      "做差异表达分析用哪个脚本？它的输入文件、运行参数和输出是什么？",
+      "全外显子测序的变异注释用哪个脚本？输入、参数、输出分别是什么？",
+      "单细胞从 rds 出图用哪个脚本？列出输入文件、运行参数和输出文件。",
+      "分子对接用哪个脚本？输入结构、对接参数和输出文件是什么？"
+    ],
+    footerNote: "脚本以模板为主，运行前请按实际数据与计算环境修改路径、线程数和文件名。",
+    preview: "查看",
+    clearFilter: "清除筛选",
+    settingsTitle: "API 设置",
+    apiKeyLabel: "API 密钥（仅存于本机浏览器）",
+    keyPh: "粘贴 SiliconFlow API Key（sf-…）",
+    baseUrlLabel: "接口地址",
+    modelLabel: "模型",
+    testConn: "测试连接",
+    settingsNote: "密钥保存在当前浏览器的 localStorage（键名 DASHSCOPE_API_KEY），不会写入页面代码，也不会上传到任何服务器，请求由浏览器直接发往接口地址。",
+    fileCount: n => "共 " + n + " 个文件",
+    totalSize: s => "总大小 " + s,
+    download: "下载",
+    all: "全部",
+    user: "提问",
+    assistant: "回答",
+    noResult: "没有匹配的文件",
+    welcome: "回答基于各脚本的源码摘要（注释、依赖、输入输出、命令与参数）生成，会引用具体代码；摘要未覆盖的细节请打开原文件核对。结论仅供参考，关键判断请核对原始脚本与文献。首次使用请在下方「接口设置」填入密钥。",
+    statusIdle: "就绪",
+    statusThinking: "生成中…",
+    statusDone: "完成",
+    statusError: "请求失败",
+    statusNoKey: "请先填入 API 密钥",
+    statusConnected: "连接成功",
+    statusConnectFail: "连接失败",
+    roleLabel: "输入 API 密钥后即可开始对话"
+  },
+  en: {
+    siteTitle: "Bioinformatics Scripts",
+    siteSubtitle: "Code Management with AI",
+    themeToggle: "Toggle light / dark theme",
+    filesTitle: "🗂️ Code Files",
+    chatTitle: "💬 Script Q&A",
+    clearChat: "Clear",
+    searchPh: "Search file name or path…",
+    inputPh: "Ask about a script, a workflow, or bioinformatics…",
+    send: "Send",
+    sortLabel: "Sort",
+    sortSizeDesc: "Size ↓",
+    sortSizeAsc: "Size ↑",
+    aboutTitle: "About this repository",
+    aboutText: "This repository collects reusable bioinformatics scripts covering single-cell and bulk RNA sequencing, whole-exome sequencing, TCGA data mining, spatial transcriptomics, alternative splicing, and molecular docking with dynamics simulations. Scripts are templates; verify paths, parameters, and software versions against your own data and environment before use.",
+    examplesTitle: "Example questions (click to fill)",
+    examples: [
+      "Which script performs differential expression analysis, and what are its inputs, parameters and outputs?",
+      "Which script annotates WES variants? List its input files, parameters and outputs.",
+      "Which script generates scRNA-seq plots from an rds? Give inputs, parameters and outputs.",
+      "Which script runs molecular docking? Give input structures, docking parameters and output files."
+    ],
+    footerNote: "Scripts are templates; adjust paths, thread counts, and file names to your data and environment before running.",
+    preview: "View",
+    clearFilter: "Clear filter",
+    settingsTitle: "API Settings",
+    apiKeyLabel: "API Key (stored in this browser only)",
+    keyPh: "Paste SiliconFlow API Key (sf-…)",
+    baseUrlLabel: "Base URL",
+    modelLabel: "Model",
+    testConn: "Test connection",
+    settingsNote: "The key is kept in this browser's localStorage (key name DASHSCOPE_API_KEY). It is not written into the page source and is never uploaded to any server; requests go directly from the browser to the base URL.",
+    fileCount: n => n + " files",
+    totalSize: s => "Total " + s,
+    download: "Download",
+    all: "All",
+    user: "Question",
+    assistant: "Answer",
+    noResult: "No matching files",
+    welcome: "Answers are grounded in per-script source excerpts (comments, dependencies, I/O paths, commands and parameters) and cite the code. For details not covered by an excerpt, open the original file. Answers are for reference only; verify key conclusions against the scripts and literature. Set your API key in API Settings before first use.",
+    statusIdle: "Ready",
+    statusThinking: "Generating…",
+    statusDone: "Done",
+    statusError: "Request failed",
+    statusNoKey: "Set your API key first",
+    statusConnected: "Connected",
+    statusConnectFail: "Connection failed",
+    roleLabel: "Enter your API key to start chatting"
+  }
+};
+
+let lang = "zh";
+let activeCategory = "all";
+let sortMode = "name";
+let history = [];
+let busy = false;
+
+const t = () => I18N[lang];
+const $ = id => document.getElementById(id);
+
+const MOON_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+const SUN_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>';
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  $("theme-toggle").innerHTML = theme === "dark" ? SUN_ICON : MOON_ICON;
+  $("theme-toggle").title = t().themeToggle;
+  localStorage.setItem("BIO_THEME", theme);
+}
+
+function applyI18n() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    el.textContent = t()[el.dataset.i18n];
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => {
+    el.placeholder = t()[el.dataset.i18nPh];
+  });
+  $("lang-toggle").textContent = lang === "zh" ? "EN" : "中";
+  $("theme-toggle").title = t().themeToggle;
+  renderFilters();
+  renderFiles();
+  renderMeta();
+  renderExamples();
+}
+
+function categoryOf(path) {
+  const top = path.split("/")[0];
+  return CATEGORIES.some(c => c.key === top) ? top : "root";
+}
+
+function categoryLabel(key) {
+  const c = CATEGORIES.find(x => x.key === key);
+  return c ? c[lang] : key;
+}
+
+function formatSize(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1024 / 1024).toFixed(2) + " MB";
+}
+
+function extLabel(name) {
+  const e = name.split(".").pop().toLowerCase();
+  if (e === "r") return "R";
+  if (e === "sh") return "SH";
+  if (e === "py") return "PY";
+  if (e === "html") return "HTML";
+  if (e === "md") return "MD";
+  if (e === "txt") return "TXT";
+  return e.slice(0, 4).toUpperCase() || "FILE";
+}
+
+function renderMeta() {
+  const total = FILES.reduce((s, f) => s + f.size, 0);
+  $("file-meta").textContent = t().fileCount(FILES.length) + " · " + t().totalSize(formatSize(total));
+}
+
+function renderExamples() {
+  const box = $("example-list");
+  box.innerHTML = "";
+  t().examples.forEach(q => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "example";
+    b.textContent = q;
+    b.addEventListener("click", () => {
+      $("chat-input").value = q;
+      $("chat-input").focus();
+    });
+    box.appendChild(b);
+  });
+}
+
+function renderFilters() {
+  const box = $("filters");
+  box.innerHTML = "";
+  const keys = ["all"].concat(CATEGORIES.map(c => c.key));
+  keys.forEach(key => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip" + (key === activeCategory ? " active" : "");
+    if (key !== "all") {
+      const c = CATEGORIES.find(x => x.key === key);
+      btn.style.setProperty("--chip-dot", c.color);
+    }
+    btn.textContent = key === "all" ? t().all : categoryLabel(key);
+    btn.addEventListener("click", () => { activeCategory = key; renderFilters(); renderFiles(); });
+    box.appendChild(btn);
+  });
+}
+
+const EXT_COLORS = {
+  R: ['#2b6cb0', 'rgba(43,108,176,.10)'],
+  SH: ['#1b9e8a', 'rgba(27,158,138,.10)'],
+  PY: ['#7b5ea7', 'rgba(123,94,167,.10)'],
+  HTML: ['#d9822b', 'rgba(217,130,43,.10)'],
+  MD: ['#4a7ba7', 'rgba(74,123,167,.10)'],
+  TXT: ['#5b6b7b', 'rgba(91,107,123,.10)'],
+  CSV: ['#3f9142', 'rgba(63,145,66,.10)'],
+  LIC: ['#c0453e', 'rgba(192,69,62,.10)'],
+  WEBP: ['#a64b7c', 'rgba(166,75,124,.10)'],
+  DOCX: ['#7a8288', 'rgba(122,130,136,.10)']
+};
+
+function fileIconSVG(ext) {
+  const head = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
+  const paths = {
+    R: '<path d="M6 20V6h5a4 4 0 0 1 0 8H6m5 0 6 6"/>',
+    SH: '<path d="m4 7 5 5-5 5M12 17h8"/>',
+    PY: '<path d="M9 5a4 4 0 0 1 8 0v3a3 3 0 0 1-3 3h-2a3 3 0 0 0-3 3v3a4 4 0 0 0 8 0"/><circle cx="10" cy="8" r=".8" fill="currentColor" stroke="none"/><circle cx="14" cy="16" r=".8" fill="currentColor" stroke="none"/>',
+    HTML: '<path d="m8 8-4 4 4 4m8-8 4 4-4 4m-3-11-2 18"/>',
+    MD: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 14h8m-8 4h5"/>',
+    TXT: '<path d="M8 6h8M8 10h8M8 14h8M8 18h5"/>',
+    CSV: '<path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/>',
+    LIC: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    WEBP: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/>',
+    DOCX: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h8"/>'
+  };
+  const body = paths[ext] || '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>';
+  return head + body + '</svg>';
+}
+
+function renderFiles() {
+  const q = $("file-search").value.trim().toLowerCase();
+  const list = $("file-list");
+  list.innerHTML = "";
+  const matched = FILES.filter(f => {
+    const okCat = activeCategory === "all" || categoryOf(f.path) === activeCategory;
+    const okQ = !q || f.path.toLowerCase().includes(q);
+    return okCat && okQ;
+  });
+  const cmp = {
+    name: (a, b) => a.path.localeCompare(b.path, "zh"),
+    "name-desc": (a, b) => b.path.localeCompare(a.path, "zh"),
+    "size-desc": (a, b) => b.size - a.size,
+    "size-asc": (a, b) => a.size - b.size
+  }[sortMode];
+  matched.sort(cmp);
+  if (!matched.length) {
+    const d = document.createElement("div");
+    d.className = "empty";
+    d.textContent = t().noResult;
+    list.appendChild(d);
+    return;
+  }
+  const groups = {};
+  matched.forEach(f => {
+    const cat = categoryOf(f.path);
+    (groups[cat] = groups[cat] || []).push(f);
+  });
+  CATEGORIES.forEach(c => {
+    if (!groups[c.key]) return;
+    const g = document.createElement("div");
+    g.className = "file-group";
+    const title = document.createElement("div");
+    title.className = "group-title";
+    title.style.setProperty("--cat-color", c.color);
+    title.textContent = c[lang] + " (" + groups[c.key].length + ")";
+    g.appendChild(title);
+    groups[c.key].forEach(f => {
+      const row = document.createElement("div");
+      row.className = "file-row";
+      const ext = extLabel(f.path.split("/").pop());
+      const icon = document.createElement("span");
+      icon.className = "file-icon";
+      const palette = EXT_COLORS[ext] || EXT_COLORS.R;
+      icon.style.setProperty("--icon-fg", palette[0]);
+      icon.style.setProperty("--icon-bg", palette[1]);
+      icon.innerHTML = fileIconSVG(ext);
+      const info = document.createElement("div");
+      info.className = "file-info";
+      const name = document.createElement("div");
+      name.className = "file-name";
+      name.textContent = f.path.split("/").pop();
+      const path = document.createElement("div");
+      path.className = "file-path";
+      path.textContent = f.path;
+      info.appendChild(name);
+      info.appendChild(path);
+      const size = document.createElement("span");
+      size.className = "file-size";
+      size.textContent = formatSize(f.size);
+      const href = f.path.split("/").map(encodeURIComponent).join("/");
+      const view = document.createElement("a");
+      view.className = "preview-btn";
+      view.href = href;
+      view.target = "_blank";
+      view.rel = "noopener";
+      view.textContent = t().preview;
+      const dl = document.createElement("a");
+      dl.className = "dl-btn";
+      dl.href = href;
+      dl.download = f.path.split("/").pop();
+      dl.textContent = "↓ " + t().download;
+      row.appendChild(icon);
+      row.appendChild(info);
+      row.appendChild(size);
+      row.appendChild(view);
+      row.appendChild(dl);
+      g.appendChild(row);
+    });
+    list.appendChild(g);
+  });
+}
+
+function inlineFormat(text) {
+  const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return esc.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+}
+
+function renderText(text) {
+  const parts = text.split(/```/);
+  return parts.map((part, i) => i % 2 === 1
+    ? "<pre><code>" + part.replace(/^[a-zA-Z]+\n/, "") + "</code></pre>"
+    : inlineFormat(part)).join("");
+}
+
+function addMessage(role, text) {
+  const box = $("chat-messages");
+  const wrap = document.createElement("div");
+  wrap.className = "msg " + role;
+  const label = document.createElement("div");
+  label.className = "msg-role";
+  label.textContent = role === "user" ? t().user : t().assistant;
+  const body = document.createElement("div");
+  body.className = "msg-body";
+  if (role === "user") body.textContent = text;
+  else body.innerHTML = renderText(text);
+  wrap.appendChild(label);
+  wrap.appendChild(body);
+  box.appendChild(wrap);
+  box.scrollTop = box.scrollHeight;
+  return body;
+}
+
+function setStatus(text, cls) {
+  const el = $("chat-status");
+  el.textContent = text;
+  el.className = "status" + (cls ? " " + cls : "");
+}
+
+function getConfig() {
+  return {
+    key: $("api-key").value.trim(),
+    base: $("base-url").value.trim().replace(/\/+$/, "") || LLM_BASE_URL,
+    model: $("model-id").value.trim() || LLM_MODEL
+  };
+}
+
+function systemPrompt() {
+  if (systemPrompt.cache) return systemPrompt.cache;
+  const manifest = FILES.map(f => "- " + f.path).join("\n");
+  const excerpts = Object.keys(CODE_INDEX).map(p =>
+    "### " + p + "\n" + CODE_INDEX[p]
+  ).join("\n\n");
+  const result = [
+    "You are a bioinformatics methods specialist advising a researcher on a curated repository of analysis scripts. You have the repository manifest AND verbatim source-code excerpts for every file. Ground every answer in those excerpts, not in the file names.",
+    "",
+    "===== AUTHORITATIVE MANIFEST =====",
+    manifest,
+    "",
+    "===== VERBATIM SOURCE-CODE EXCERPTS (comments, dependencies, I/O paths, commands, parameters) =====",
+    excerpts,
+    "",
+    "===== OPERATING RULES =====",
+    "1. SOURCE OF TRUTH — Use the excerpts strictly to identify inputs, parameters and outputs. If a detail is not visible in the excerpt, say it is not shown and tell the user to open the original file. Never invent file names, flags, thresholds, tools or results.",
+    "2. LOCATE FIRST — Open with the exact relative path(s) of the script(s) that answer the question, one path per line with a short purpose phrase. No preamble, no background lecture. If several scripts match, list them as a short numbered list.",
+    "3. FIXED STRUCTURE — For each located script, use exactly these three labeled sections in this order: (a) 输入文件 / Input — exact input file or directory names and formats from comments or read* calls, plus any required reference/genome/annotation files; (b) 运行参数 / Parameters — command name with its flags, commandArgs order, key thresholds, threads/cpu, reference paths; (c) 输出文件 / Output — exact output file or directory names from write*/out paths or comments. Keep each section to a few short bullet lines.",
+    "4. NO CODE DUMP — Do not paste multi-line code blocks and do not walk through code line by line. Only put single identifiers, file names, flags or short values in inline code. Prefer concise bullets over prose.",
+    "5. TERMINOLOGY — Use canonical genomics / bioinformatics terms. When replying in Chinese, give the English term on first use (e.g. 差异表达分析 / differential expression analysis, 变异注释 / variant annotation, 分子对接 / molecular docking).",
+    "6. FACT vs. INFERENCE — Mark anything that is a suggestion rather than what the code actually states. Distinguish correlation from causation; do not extrapolate biological conclusions from the presence of a script.",
+    "7. SCOPE — If the question is outside this repository, say so, then answer from general knowledge with explicit caveats.",
+    "8. NO REPETITION — Say each point once. After the three sections are complete, STOP. Do not append any '具体来说 / Specifically / In detail / To elaborate / 补充说明' style follow-up, restatement, summary or expanded example that repeats information already given. If a phrase like '具体来说' would only rephrase what you already stated, omit it entirely along with everything after it.",
+    "9. STYLE — Match the user's language. Terse and structured. Lead with the path, then the three sections, then stop. No filler, no self-reference."
+  ].join("\n");
+  systemPrompt.cache = result;
+  return result;
+}
+
+async function callLLM(messages, onDelta) {
+  const cfg = getConfig();
+  if (!cfg.key) throw new Error("NO_KEY");
+  const res = await fetch(cfg.base + "/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + cfg.key },
+    body: JSON.stringify({ model: cfg.model, messages: messages, stream: true, temperature: 0.2 })
+  });
+  if (!res.ok) {
+    let detail = "";
+    try { const j = await res.json(); detail = j.error && j.error.message ? j.error.message : JSON.stringify(j); } catch (e) {}
+    throw new Error("HTTP " + res.status + (detail ? " — " + detail : ""));
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let full = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
+    for (const line of lines) {
+      const s = line.trim();
+      if (!s.startsWith("data:")) continue;
+      const data = s.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      try {
+        const j = JSON.parse(data);
+        const delta = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+        if (delta) { full += delta; onDelta(full); }
+      } catch (e) {}
+    }
+  }
+  return full;
+}
+
+async function sendChat() {
+  if (busy) return;
+  const input = $("chat-input");
+  const text = input.value.trim();
+  if (!text) return;
+  if (!$("api-key").value.trim()) { setStatus(t().statusNoKey, "err"); return; }
+  input.value = "";
+  busy = true;
+  $("chat-send").disabled = true;
+  addMessage("user", text);
+  history.push({ role: "user", content: text });
+  const body = addMessage("assistant", "");
+  body.classList.add("typing");
+  setStatus(t().statusThinking);
+  try {
+    const messages = [{ role: "system", content: systemPrompt() }].concat(history.slice(-8));
+    const full = await callLLM(messages, cur => {
+      body.innerHTML = renderText(cur);
+      body.classList.remove("typing");
+      $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
+    });
+    if (!full) body.textContent = "(empty response)";
+    else body.innerHTML = renderText(full);
+    body.classList.remove("typing");
+    history.push({ role: "assistant", content: full || "" });
+    setStatus(t().statusDone, "ok");
+  } catch (e) {
+    body.classList.remove("typing");
+    if (e.message === "NO_KEY") setStatus(t().statusNoKey, "err");
+    else { body.textContent = t().statusError + ": " + e.message; setStatus(t().statusError, "err"); }
+  } finally {
+    busy = false;
+    $("chat-send").disabled = false;
+  }
+}
+
+async function testConnection() {
+  const btn = $("test-conn");
+  btn.disabled = true;
+  setStatus(t().statusThinking);
+  try {
+    await callLLM([
+      { role: "system", content: "You are a bioinformatics methods assistant. Output only the token OK." },
+      { role: "user", content: "Connection test" }
+    ], () => {});
+    setStatus(t().statusConnected, "ok");
+  } catch (e) {
+    setStatus((e.message === "NO_KEY" ? t().statusNoKey : t().statusConnectFail), "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function init() {
+  applyTheme(localStorage.getItem("BIO_THEME") === "dark" ? "dark" : "light");
+  $("theme-toggle").addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next);
+  });
+  $("api-key").value = localStorage.getItem(LLM_API_KEY_ENV) || "";
+  $("api-key").addEventListener("change", () => {
+    localStorage.setItem(LLM_API_KEY_ENV, $("api-key").value.trim());
+  });
+  $("base-url").value = localStorage.getItem("LLM_BASE_URL") || LLM_BASE_URL;
+  $("base-url").addEventListener("change", () => localStorage.setItem("LLM_BASE_URL", $("base-url").value.trim()));
+  $("model-id").value = localStorage.getItem("LLM_MODEL") || LLM_MODEL;
+  $("model-id").addEventListener("change", () => localStorage.setItem("LLM_MODEL", $("model-id").value.trim()));
+  $("lang-toggle").addEventListener("click", () => { lang = lang === "zh" ? "en" : "zh"; applyI18n(); });
+  $("file-search").addEventListener("input", renderFiles);
+  $("sort-select").addEventListener("change", e => { sortMode = e.target.value; renderFiles(); });
+  $("chat-send").addEventListener("click", sendChat);
+  $("chat-input").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+  });
+  $("chat-clear").addEventListener("click", () => {
+    history = [];
+    $("chat-messages").innerHTML = "";
+    addMessage("assistant", t().welcome);
+    setStatus(t().statusIdle);
+  });
+  $("test-conn").addEventListener("click", testConnection);
+  applyI18n();
+  setStatus(t().statusIdle);
+  addMessage("assistant", t().welcome);
+}
+
+init();
+</script>
+</body>
+</html>
